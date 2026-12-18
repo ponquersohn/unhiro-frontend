@@ -2,7 +2,7 @@
   "name": "unhiro-frontend",
   "version": "0.0.1",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
