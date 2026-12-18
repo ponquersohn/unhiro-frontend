@@ -77,6 +77,8 @@
           <select class="input-base" v-model="linked">
             <option v-for="e in platforms?.items.filter(p=>p.platform_type==='entraid')" :key="e.id" :value="e.id">{{ e.display_name }}</option>
           </select>
+          <label class="block text-xs"><input type="checkbox" v-model="allSubscriptions" /> Collect all enabled subscriptions in this tenant</label>
+          <AppInput v-if="!allSubscriptions" v-model="subscriptionInput" label="Subscription IDs" placeholder="UUIDs separated by commas or spaces" />
           <label v-for="(_, key) in flags" :key="key" class="block text-xs capitalize"><input type="checkbox" v-model="flags[key]" /> {{ key.replace(/_/g,' ') }}</label>
         </template>
         <label v-if="form.platform_type==='entraid'" class="block text-xs"><input type="checkbox" v-model="directory" /> Sync all directory users, groups and memberships</label>
@@ -99,7 +101,7 @@
       <template #footer>
         <AppButton variant="secondary" @click="showCreate = false">Cancel</AppButton>
         <span v-if="createError" class="text-red-300 text-xs">Check the tenant and platform configuration.</span>
-        <AppButton :loading="creating" :disabled="!form.platform_type || !form.display_name || (form.platform_type==='azure' && !linked) || (form.platform_type==='entraid' && !tenant.trim()) || (form.platform_type==='cyera' && !form.credential_id)" @click="createPlatform">
+        <AppButton :loading="creating" :disabled="!form.platform_type || !form.display_name || (form.platform_type==='azure' && (!linked || (!allSubscriptions && !subscriptionIds.length))) || (form.platform_type==='entraid' && !tenant.trim()) || (form.platform_type==='cyera' && !form.credential_id)" @click="createPlatform">
           Create
         </AppButton>
       </template>
@@ -108,7 +110,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { PlusIcon, CpuIcon, PlayIcon, Trash2Icon } from 'lucide-vue-next'
 import { platformsApi, credentialsApi, tasksApi, type Platform } from '@/lib/api'
@@ -145,6 +147,9 @@ const tenant=ref('')
 const cyera=reactive({region:'us',save:true})
 const directory=ref(false)
 const flags=reactive({management_groups:true,resources:true,rbac:true,key_vaults:true,groups:true,managed_identities:true,automatic_risk:true})
+const allSubscriptions=ref(true)
+const subscriptionInput=ref('')
+const subscriptionIds=computed(() => subscriptionInput.value.split(/[\s,]+/).filter(Boolean))
 const showCreate = ref(false)
 const form = reactive({ platform_type: '', display_name: '', credential_id: null as number | null })
 
@@ -154,7 +159,7 @@ const { mutate: doCreate, isPending: creating, isError:createError } = useMutati
       platform_type: form.platform_type,
       display_name: form.display_name,
       credential_id: form.credential_id,
-      config: form.platform_type==='azure'?{...flags,linked_platform_id:linked.value}:form.platform_type==='entraid'?{tenant_id:tenant.value.trim(),sync_users_and_groups:directory.value,sync_group_memberships:true}:form.platform_type==='cyera'?{region:cyera.region,report_only:!cyera.save}:{},
+      config: form.platform_type==='azure'?{...flags,linked_platform_id:linked.value,all_subscriptions:allSubscriptions.value,subscriptions:allSubscriptions.value?[]:subscriptionIds.value}:form.platform_type==='entraid'?{tenant_id:tenant.value.trim(),sync_users_and_groups:directory.value,sync_group_memberships:true}:form.platform_type==='cyera'?{region:cyera.region,report_only:!cyera.save}:{},
     }),
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['platforms'] })
@@ -163,6 +168,8 @@ const { mutate: doCreate, isPending: creating, isError:createError } = useMutati
     form.display_name = ''
     form.credential_id = null
     linked.value=undefined
+    allSubscriptions.value=true
+    subscriptionInput.value=''
     tenant.value=""
     directory.value=false
   },

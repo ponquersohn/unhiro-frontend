@@ -165,7 +165,11 @@ const message = ref(''),
   detail = ref<any>(),
   coverage = ref<any[]>([])
 const loading = ref(false)
-const saved = computed(() => new Set((current.value?.config?.subscriptions as string[] | undefined) ?? []))
+const saved = computed(() => new Set(
+  current.value?.config?.all_subscriptions
+    ? coverage.value.filter(row => row.dataset === 'subscriptions' && row.state === 'Available').map(row => row.subscription as string)
+    : ((current.value?.config?.subscriptions as string[] | undefined) ?? []),
+))
 const savedCount = computed(() => saved.value.size)
 const resourceCoverage = computed(() =>
   coverage.value.filter(

@@ -18,7 +18,7 @@
       </button>
       <button
         class="rounded-lg border border-slate-700 px-3 py-2 hover:bg-surface disabled:opacity-50"
-        :disabled="busy || (!graph && !selection.length)"
+        :disabled="busy || (!graph && !allSubscriptions && !selection.length)"
         @click="run(false)"
       >
         Start collection
@@ -42,7 +42,9 @@
         reference || token ? 'One collection per token' : 'Leave blank to use assigned credentials'
       }}</span>
     </div>
-    <p v-if="!graph && !report && selection.length" class="text-xs">
+    <label v-if="!graph" class="block text-xs"><input type="checkbox" v-model="allSubscriptions" /> Collect all enabled subscriptions in this tenant</label>
+    <p v-if="!graph && !report && allSubscriptions" class="text-xs">All enabled subscriptions will be resolved when collection starts.</p>
+    <p v-if="!graph && !report && !allSubscriptions && selection.length" class="text-xs">
       {{ selection.length }} saved subscriptions selected. Test the connection to review or change them.
     </p>
     <div v-if="report" class="space-y-2">
@@ -50,7 +52,7 @@
         Tenant {{ report.tenant }}
         <span v-if="!graph">· {{ report.discovered }} subscriptions · Management groups {{ report.hierarchy }}</span>
       </p>
-      <div v-if="!graph && report.subscriptions" class="flex items-center gap-3 text-xs">
+      <div v-if="!graph && !allSubscriptions && report.subscriptions" class="flex items-center gap-3 text-xs">
         <button
           class="rounded-lg border border-slate-700 px-3 py-2 hover:bg-surface disabled:opacity-50"
           type="button"
@@ -69,14 +71,14 @@
       </div>
       <div class="max-h-56 overflow-auto">
         <label v-for="(sub, id) in report.subscriptions" :key="id" class="flex gap-2 py-2 items-start">
-          <input type="checkbox" v-model="selection" :value="id" />
+          <input v-if="!allSubscriptions" type="checkbox" v-model="selection" :value="id" />
           <span class="min-w-44">{{ sub.name }}</span>
           <span class="flex flex-wrap gap-2 text-xs"
             ><span
               v-for="(state, dataset) in sub.datasets"
               :key="dataset"
               :class="state === 'Available' ? 'text-teal-300' : 'text-amber-300'"
-              >{{ dataset }} · {{ state }}</span
+              >{{ dataset }} · {{ state }}<span v-if="report.dataset_errors?.[id]?.[dataset]"> ({{ report.dataset_errors[id][dataset] }})</span></span
             ></span
           >
         </label>
@@ -103,6 +105,7 @@ const token = ref(''),
 const report = ref<any>(),
   coverage = ref<any[]>([]),
   selection = ref<string[]>([...((props.platform.config.subscriptions as string[]) || [])])
+const allSubscriptions = ref(Boolean(props.platform.config.all_subscriptions))
 const expired = computed(() => coverage.value.find((r) => r.state === 'Expired'))
 async function load() {
   if (!graph.value) coverage.value = await api('coverage')
@@ -121,7 +124,7 @@ async function run(probe: boolean, resume?: string) {
       await platformsApi.update(p.id, {
         display_name: p.display_name,
         platform_type: 'azure',
-        config: { ...p.config, subscriptions: selection.value },
+        config: { ...p.config, all_subscriptions: allSubscriptions.value, subscriptions: allSubscriptions.value ? [] : selection.value },
       })
       await qc.invalidateQueries({ queryKey: ['platforms'] })
     }
