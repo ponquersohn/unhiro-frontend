@@ -1,0 +1,87 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build
+dist/
+dist-ssr/
+*.local
+
+# Vite / bundler caches
+.vite/
+.vite-inspect/
+
+# TypeScript
+*.tsbuildinfo
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Linter / formatter caches
+.eslintcache
+.stylelintcache
+
+# Editor
+.vscode/*
+!.vscode/extensions.json
+.idea
+
+# Local env
+.env
+.env.local
+.env.*.local
+
+# Misc
+.DS_Store
+Thumbs.db
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Local secrets and sensitive data (keep examples fictional)
+.env*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+*.kubeconfig
+.aws/
+.azure/
+.kube/
+.ssh/
+/local-data/
+/customer-data/
+/exports/
+/dumps/
+*.csv
+*.tsv
+*.parquet
+*.xlsx
+*.jsonl
+*.ndjson
+*.har
+*.pcap
+*.pcapng
+*.dump
+*.db
+*.sqlite
+*.sqlite3

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 510" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Identity network</title><desc id="desc">Connected identities and resources shown as a security investigation map.</desc>
+  <defs>
+    <linearGradient id="panel" x1="60" y1="30" x2="650" y2="480" gradientUnits="userSpaceOnUse"><stop stop-color="#24345a"/><stop offset="1" stop-color="#111c32"/></linearGradient>
+    <linearGradient id="line" x1="80" y1="100" x2="630" y2="430" gradientUnits="userSpaceOnUse"><stop stop-color="#818cf8"/><stop offset="1" stop-color="#22d3ee"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#6366f1" stop-opacity=".3"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></radialGradient>
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="17"/></filter>
+  </defs>
+  <ellipse cx="370" cy="250" rx="330" ry="220" fill="url(#glow)"/>
+  <rect x="50" y="43" width="620" height="424" rx="26" fill="url(#panel)" stroke="#475c83" stroke-opacity=".65"/>
+  <path d="M50 104h620M110 43v424M610 43v424" stroke="#63789d" stroke-opacity=".2"/>
+  <path d="M90 148h540M90 217h540M90 286h540M90 355h540M90 424h540M170 78v355M260 78v355M350 78v355M440 78v355M530 78v355" stroke="#94a3b8" stroke-opacity=".08"/>
+  <circle cx="370" cy="263" r="118" fill="#6366f1" fill-opacity=".14" filter="url(#shadow)"/>
+  <path d="M167 145 305 242M305 242 511 139M305 242 504 337M305 242 174 365M511 139l91 99M504 337l98-99M174 365l-47-127" stroke="url(#line)" stroke-width="2.5" stroke-opacity=".75"/>
+  <path d="M167 145 305 242M305 242 511 139M305 242 504 337M305 242 174 365" stroke="url(#line)" stroke-width="12" stroke-opacity=".08"/>
+  <g fill="#a5b4fc"><circle cx="236" cy="193" r="4"/><circle cx="407" cy="194" r="4"/><circle cx="410" cy="299" r="4"/><circle cx="240" cy="306" r="4"/></g>
+  <g fill="#1e293b" stroke="#818cf8" stroke-width="2.5"><rect x="119" y="111" width="96" height="68" rx="15"/><rect x="125" y="331" width="98" height="68" rx="15"/></g>
+  <g fill="#1e293b" stroke="#22d3ee" stroke-width="2.5"><rect x="464" y="103" width="96" height="72" rx="15"/><rect x="455" y="302" width="98" height="72" rx="15"/></g>
+  <rect x="255" y="198" width="101" height="89" rx="19" fill="#263459" stroke="#a5b4fc" stroke-width="3"/>
+  <circle cx="305" cy="229" r="11" fill="#a5b4fc"/><path d="M285 259c2-13 9-19 20-19s18 6 20 19" stroke="#a5b4fc" stroke-width="5" stroke-linecap="round"/>
+  <g stroke="#a5b4fc" stroke-width="3" stroke-linecap="round"><circle cx="167" cy="136" r="8"/><path d="M149 159c2-9 8-13 18-13s16 4 18 13"/><circle cx="174" cy="354" r="8"/><path d="M156 378c2-9 8-13 18-13s16 4 18 13"/></g>
+  <g stroke="#67e8f9" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m492 132 18-9 18 9v14c0 9-6 15-18 20-12-5-18-11-18-20v-14ZM485 326h38v25h-38zM493 326v-7h22v7M493 338h22"/></g>
+  <circle cx="602" cy="238" r="8" fill="#22d3ee"/><circle cx="127" cy="238" r="8" fill="#818cf8"/>
+  <path d="M81 75h26M81 85h15M567 431h70M596 441h41" stroke="#94a3b8" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="86" cy="442" r="5" fill="#22d3ee"/><circle cx="103" cy="442" r="5" fill="#818cf8"/>
+</svg>
