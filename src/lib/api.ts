@@ -31,26 +31,54 @@ export interface Platform {
   updated_at?: string
 }
 
-export interface PlatformCatalog {
-  [platform_type: string]: {
-    platform_type: string
-    display_name?: string
-    description?: string
-    tasks?: PlatformCatalogTask[]
-  }
+export interface CatalogTask {
+  task_type: string
+  label: string
+  description: string
+  estimated_duration_seconds: number
 }
 
-export interface PlatformCatalogTask {
-  name: string
-  task_definition_name: string
-  description?: string
+/** UI hints the backend puts on a setting (see `config_schema` in schemas/platforms.py). */
+export interface SettingHints {
+  section?: string
+  required?: boolean
+  /** Fixed once the platform exists. */
+  immutable?: boolean
+  /** Derived by the server; never shown. */
+  hidden?: boolean
+  /** Shown only while other settings have these values. */
+  when?: Record<string, unknown>
+  /** The value is the id of a platform of this type. */
+  platform_type?: string
 }
+
+export interface SettingSchema {
+  type?: string
+  title?: string
+  description?: string
+  default?: unknown
+  enum?: string[]
+  minimum?: number
+  maximum?: number
+  anyOf?: { type: string }[]
+  ui?: SettingHints
+}
+
+export interface CatalogPlatform {
+  platform_type: string
+  display_name: string
+  description: string
+  available_tasks: CatalogTask[]
+  config_schema: { properties?: Record<string, SettingSchema> }
+}
+export type PlatformCatalog = Record<string, CatalogPlatform>
 
 export interface CreatePlatformRequest {
   platform_type: string
   display_name: string
   enabled?: boolean
   credential_id?: number | null
+  credential_assignment_mode?: string
   config?: Record<string, unknown>
 }
 
@@ -89,6 +117,92 @@ export interface Task {
   config?: Record<string, unknown>
   created_at?: string
   updated_at?: string
+  /** Latest runs, newest first. Only in lists. */
+  recent_runs?: RunSummary[]
+}
+
+export type RunState = 'QUEUED' | 'STARTED' | 'SUCCESS' | 'FAILURE' | 'CANCELLED' | 'TIMEOUT' | 'SKIPPED'
+
+export interface RunSummary {
+  id: number
+  task_id: number
+  state: RunState
+  worker_id?: string | null
+  created_at: string
+  started_at?: string | null
+  completed_at?: string | null
+  scheduled_for?: string | null
+  trigger: 'manual' | 'schedule' | 'connection_test'
+  stage?: string | null
+  progress?: number | null
+  message?: string | null
+  error?: string | null
+}
+
+export interface Run extends RunSummary {
+  task_definition_name: string
+  platform_id: number
+  platform_name: string
+}
+
+export interface RunDetail extends Run {
+  effect?: string | null
+  report?: Record<string, unknown> | null
+  stage_seconds?: Record<string, number> | null
+  stage_started_at?: string | null
+  stack_trace?: string | null
+}
+
+export interface LogLine {
+  id: number
+  level: string
+  message: string
+  source?: string | null
+  created_at: string
+}
+
+export interface FoundLogLine extends LogLine {
+  execution_id: number
+  task_definition_name: string
+  platform_id: number
+  platform_name: string
+}
+
+export interface RunFilter {
+  state?: string
+  task_id?: number
+  platform_id?: number
+  search?: string
+  hours?: number
+}
+
+export interface LogFilter {
+  level?: string
+  search?: string
+  platform_id?: number
+  hours?: number
+}
+
+export const runsApi = {
+  list: (params: RunFilter & { offset?: number; limit?: number }) =>
+    http.get<Run[]>('/settings/executions', { params }).then((r) => ({ items: r.data, total: Number(r.headers['x-total-count'] ?? r.data.length) })),
+
+  summary: () =>
+    http.get<{ running: number; queued: number; succeeded_24h: number; failed_24h: number }>('/settings/executions/summary').then((r) => r.data),
+
+  get: (id: number) =>
+    http.get<RunDetail>(`/settings/executions/${id}`).then((r) => r.data),
+
+  /** Lines after `cursor`, oldest first. */
+  logs: (id: number, params: { cursor?: number; level?: string; search?: string; limit?: number } = {}) =>
+    http.get<LogLine[]>(`/settings/executions/${id}/logs`, { params }).then((r) => r.data),
+
+  /** Lines of every run, newest first. */
+  searchLogs: (params: LogFilter & { before?: number; limit?: number }) =>
+    http.get<FoundLogLine[]>('/settings/execution-logs', { params }).then((r) => r.data),
+
+  schedulePreview: (schedule: string) =>
+    http.get<{ next: string[] }>('/settings/schedule-preview', { params: { schedule } }).then((r) => r.data.next),
 }
 
 export interface TaskExecution {
@@ -121,14 +235,14 @@ export const tasksApi = {
 
   cancel: (id: number) =>
     http.post<TaskExecution>(`/settings/tasks/${id}/cancel`).then((r) => r.data),
-  history: (id: number, page = 1) =>
-    http.get<PaginatedResponse<{ id: number; state: string; created_at: string; completed_at?: string | null; scheduled_for?: string | null; details?: Record<string, unknown> }>>(`/settings/tasks/${id}/executions`, { params: { page, page_size: 20 } }).then((r) => r.data),
 }
 
 // ─── Workers ──────────────────────────────────────────────────────────────────
 
 export interface Worker {
   worker_id: string
+  /** Node name, which runs store as their worker. */
+  name?: string | null
   hostname: string
   pid?: number | null
   queues: string[]
@@ -137,6 +251,8 @@ export interface Worker {
   last_heartbeat: string
   total_tasks_executed: number
   total_tasks_failed: number
+  registered_at: string
+  running: { id: number; task_id: number; task_definition_name: string; platform_name: string; started_at?: string | null; progress?: number | null }[]
 }
 
 export interface WorkerStats {

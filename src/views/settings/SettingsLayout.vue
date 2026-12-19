@@ -8,7 +8,7 @@
     </div>
 
     <!-- Tab bar -->
-    <div class="flex gap-1 border-b border-slate-700/60 shrink-0 overflow-x-auto">
+    <div class="flex gap-1 border-b border-slate-700/60 shrink-0 overflow-x-auto overflow-y-hidden">
       <RouterLink
         v-for="tab in tabs"
         :key="tab.to"
@@ -24,7 +24,7 @@
       </RouterLink>
     </div>
 
-    <div class="flex-1 min-h-0 overflow-y-auto">
+    <div class="flex-1 min-h-0 overflow-y-auto pr-2">
       <RouterView />
     </div>
   </div>
@@ -48,8 +48,8 @@ const descriptions: Record<string, string> = {
   '/settings/access': 'Users, roles, capabilities, and audit history',
   '/settings/platforms': 'Connected sources and collection configuration',
   '/settings/credentials': 'Authentication credentials for connected sources',
-  '/settings/tasks': 'Collection schedules and execution history',
-  '/settings/workers': 'Collector health and active jobs',
+  '/settings/tasks': 'Schedules, runs and logs',
+  '/settings/workers': 'Processes that run the tasks',
   '/settings/risk-rules': 'Rules that score observed access and exposure',
 }
 const pageTitle = computed(() => tabs.find(tab => isActive(tab.to))?.label ?? 'Settings')

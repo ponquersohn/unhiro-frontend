@@ -1,140 +1,65 @@
 <template>
-  <div class="space-y-4 h-full flex flex-col min-h-0">
-    <div class="flex items-center gap-3 shrink-0">
-      <span class="text-sm text-slate-400">{{ workers?.total ?? 0 }} workers registered</span>
-      <AppBadge variant="success" class="ml-1">
-        {{ stats?.active_workers ?? 0 }} online
-      </AppBadge>
-      <div class="flex-1" />
-      <AppButton variant="secondary" size="sm" @click="refetchAll">
-        <RefreshCwIcon class="w-3.5 h-3.5" />
-        Refresh
-      </AppButton>
-    </div>
-
-    <!-- Stats strip -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 shrink-0">
-      <div v-for="(count, status) in stats?.by_status" :key="status" class="card p-3 text-center">
-        <p class="text-xl font-semibold text-slate-100">{{ count }}</p>
-        <p class="text-xs text-slate-500 mt-0.5">{{ status }}</p>
+  <div class="space-y-4">
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div v-for="kpi in kpis" :key="kpi.label" class="card p-4">
+        <p class="text-xs text-slate-400">{{ kpi.label }}</p>
+        <p class="mt-1 text-2xl font-semibold tabular-nums" :class="kpi.alert ? 'text-red-400' : 'text-slate-100'">{{ kpi.value }}</p>
       </div>
     </div>
 
-    <div class="card !p-0 flex-1 min-h-[400px] overflow-hidden">
-      <DataGrid
-        export-name="workers"
-        :column-defs="columnDefs"
-        :row-data="workers?.items ?? []"
-        :loading="workersLoading"
-        :get-row-id="getRowId"
-        search-placeholder="Search workers…"
-        empty-message='<span style="color:#64748b">No workers connected</span>'
-      />
+    <div v-if="error" class="empty-state" role="alert">{{ apiError(error) }} <button class="toolbar-action ml-2" @click="refetch()">Retry</button></div>
+    <div v-else class="card overflow-x-auto">
+      <table class="table-base">
+        <thead><tr><th>Worker</th><th>Status</th><th>Running now</th><th>Parallel tasks</th><th>Queues</th><th>Runs finished</th><th>Up since</th></tr></thead>
+        <tbody>
+          <tr v-for="worker in data?.items" :key="worker.worker_id">
+            <td class="min-w-[200px]"><p class="font-mono text-xs text-slate-100">{{ worker.name ?? worker.hostname }}</p><p class="text-xs text-slate-500">{{ worker.hostname }} · process {{ worker.pid ?? '—' }}</p></td>
+            <td class="whitespace-nowrap"><AppBadge :variant="worker.status === 'online' ? 'success' : 'danger'">{{ worker.status === 'online' ? 'Online' : 'Offline' }}</AppBadge><p class="mt-1 text-xs text-slate-500">Seen {{ formatRelative(worker.last_heartbeat) }}</p></td>
+            <td class="min-w-[220px]">
+              <RouterLink v-for="run in worker.running" :key="run.id" :to="{ name: 'settings-tasks', query: { run: run.id } }" class="block text-xs text-brand-400 hover:underline">
+                {{ run.platform_name }} · {{ taskLabel(run.task_definition_name) }} <span class="text-slate-400 tabular-nums">{{ Math.round(run.progress ?? 0) }}%</span>
+              </RouterLink>
+              <span v-if="!worker.running.length" class="text-xs text-slate-500">Nothing</span>
+            </td>
+            <td class="tabular-nums">{{ worker.concurrency }}</td>
+            <td class="font-mono text-xs text-slate-400">{{ worker.queues.join(', ') }}</td>
+            <td class="whitespace-nowrap text-xs tabular-nums text-slate-300">{{ worker.total_tasks_executed }}<span v-if="worker.total_tasks_failed" class="text-red-400"> · {{ worker.total_tasks_failed }} failed</span></td>
+            <td class="whitespace-nowrap text-xs text-slate-300">{{ formatDate(worker.registered_at) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <AppSpinner v-if="isLoading" />
+      <p v-else-if="!data?.items.length" class="p-10 text-center text-sm text-slate-400">No workers are connected, so tasks stay queued. Start a worker to run them.</p>
     </div>
+    <p class="text-xs text-slate-500">A worker that shuts down leaves this list. One that stops responding shows as offline for a while, then it is removed and its unfinished runs are marked as failed.</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { h, defineComponent, type PropType } from 'vue'
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { RefreshCwIcon } from 'lucide-vue-next'
-import type { ColDef } from 'ag-grid-community'
-import { workersApi, type Worker } from '@/lib/api'
-import { formatRelative } from '@/lib/utils'
-import AppButton from '@/components/ui/AppButton.vue'
+import { computed } from 'vue'
+import { RouterLink } from 'vue-router'
+import { useQuery } from '@tanstack/vue-query'
+import { workersApi } from '@/lib/api'
+import { apiError } from '@/lib/rules'
+import { useCatalog } from '@/lib/tasks'
+import { formatDate, formatRelative } from '@/lib/utils'
 import AppBadge from '@/components/ui/AppBadge.vue'
-import DataGrid from '@/components/ui/DataGrid.vue'
+import AppSpinner from '@/components/ui/AppSpinner.vue'
 
-const qc = useQueryClient()
-
-const { data: workers, isLoading: workersLoading } = useQuery({
+const { taskLabel } = useCatalog()
+const { data, isLoading, error, refetch } = useQuery({
   queryKey: ['workers'],
   queryFn: () => workersApi.list({ page_size: 100 }),
-  refetchInterval: 15_000,
+  refetchInterval: 5000,
 })
+const { data: stats } = useQuery({ queryKey: ['worker-stats'], queryFn: workersApi.stats, refetchInterval: 5000 })
 
-const { data: stats } = useQuery({
-  queryKey: ['worker-stats'],
-  queryFn: workersApi.stats,
-  refetchInterval: 10_000,
-})
-
-function refetchAll() {
-  qc.invalidateQueries({ queryKey: ['workers'] })
-  qc.invalidateQueries({ queryKey: ['worker-stats'] })
-}
-
-const getRowId = (p: { data: Worker }) => p.data.worker_id
-
-const HostnameCell = defineComponent({
-  props: { params: { type: Object as PropType<{ data?: Worker }>, required: true } },
-  setup(props) {
-    return () => {
-      const w = props.params.data
-      if (!w) return null
-      return h('div', { class: 'flex flex-col leading-tight py-1' }, [
-        h('span', { class: 'text-sm font-medium font-mono text-slate-200 truncate' }, w.hostname),
-        w.pid ? h('span', { class: 'text-xs text-slate-500' }, `pid ${w.pid}`) : null,
-      ])
-    }
-  },
-})
-
-const StatusCell = defineComponent({
-  props: { params: { type: Object as PropType<{ value?: string }>, required: true } },
-  setup(props) {
-    return () => {
-      const v = props.params.value || ''
-      const variant: Record<string, string> = {
-        online: 'bg-green-500/20 text-green-400',
-        draining: 'bg-amber-500/20 text-amber-400',
-        offline: 'bg-red-500/20 text-red-400',
-      }
-      return h(
-        'span',
-        {
-          class: ['inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium', variant[v] || 'bg-slate-700 text-slate-400'],
-        },
-        v,
-      )
-    }
-  },
-})
-
-const TasksCell = defineComponent({
-  props: { params: { type: Object as PropType<{ data?: Worker }>, required: true } },
-  setup(props) {
-    return () => {
-      const w = props.params.data
-      if (!w) return null
-      return h('div', { class: 'text-xs flex items-center gap-1' }, [
-        h('span', { class: 'text-green-400 font-mono' }, String(w.total_tasks_executed)),
-        h('span', { class: 'text-slate-600' }, '/'),
-        h('span', { class: 'text-red-400 font-mono' }, String(w.total_tasks_failed)),
-      ])
-    }
-  },
-})
-
-const columnDefs: ColDef<Worker>[] = [
-  { headerName: 'Hostname', field: 'hostname', minWidth: 220, flex: 2, cellRenderer: HostnameCell },
-  { headerName: 'Status', field: 'status', width: 130, cellRenderer: StatusCell, filter: 'agTextColumnFilter' },
-  {
-    headerName: 'Queues',
-    field: 'queues',
-    minWidth: 180,
-    flex: 1,
-    valueFormatter: (p) => (Array.isArray(p.value) ? p.value.join(', ') : ''),
-    cellClass: 'text-xs text-slate-400 font-mono',
-  },
-  { headerName: 'Concurrency', field: 'concurrency', width: 130, filter: 'agNumberColumnFilter', cellClass: 'text-xs text-slate-400' },
-  { headerName: 'Tasks (ok / fail)', width: 160, cellRenderer: TasksCell, sortable: false, filter: false },
-  {
-    headerName: 'Last heartbeat',
-    field: 'last_heartbeat',
-    width: 180,
-    valueFormatter: (p) => (p.value ? formatRelative(p.value) : ''),
-    cellClass: 'text-xs text-slate-500',
-  },
-]
+const online = computed(() => data.value?.items.filter((w) => w.status === 'online') ?? [])
+const queued = computed(() => stats.value?.by_status.QUEUED ?? 0)
+const kpis = computed(() => [
+  { label: 'Online workers', value: online.value.length, alert: !!data.value && !online.value.length },
+  { label: 'Parallel tasks, all workers', value: online.value.reduce((sum, w) => sum + w.concurrency, 0) },
+  { label: 'Running', value: stats.value?.by_status.STARTED ?? 0 },
+  { label: 'Waiting in the queue', value: queued.value },
+])
 </script>

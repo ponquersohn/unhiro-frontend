@@ -4,7 +4,7 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { http } from '@/lib/api'
 import { bootstrap, useAccess, logout } from '@/composables/useAccess'
-import identityNetwork from '@/assets/illustrations/identity-network.svg'
+import identityChase from '@/assets/illustrations/identity-chase.webp'
 import loginNetwork from '@/assets/illustrations/login-network.webp'
 const { user, can } = useAccess()
 const route = useRoute()
@@ -12,6 +12,7 @@ const ready = ref(false), entra = ref(false), error = ref('')
 const previewLogin = ref(false)
 const username = ref(''), password = ref('')
 const unavailable = ref(false)
+const previewDenied = ref(false)
 onMounted(() => {
   const preview = new URLSearchParams(location.search).get('preview')
   if (preview === 'login') {
@@ -19,6 +20,9 @@ onMounted(() => {
     ready.value = true
   } else if (preview === 'api-unavailable') {
     unavailable.value = true
+    ready.value = true
+  } else if (preview === 'access-denied') {
+    previewDenied.value = true
     ready.value = true
   } else connect()
 })
@@ -69,21 +73,21 @@ function microsoft() {
       <div class="grid items-center gap-2 p-6 sm:p-10 lg:grid-cols-[1fr_1.15fr] lg:gap-8 lg:p-14">
         <div class="relative z-10 order-2 lg:order-1">
           <div class="mb-7 inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-cyan-200">
-            <span class="h-2 w-2 rounded-full bg-cyan-300" /> Connection unavailable
+            <span class="h-2 w-2 rounded-full bg-cyan-300 animate-pulse" /> A little detour
           </div>
-          <h1 class="max-w-lg text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">Investigation paused.</h1>
-          <p class="mt-5 max-w-md text-lg leading-relaxed text-slate-300">Unhiro cannot reach the API right now.</p>
-          <p role="alert" class="mt-4 max-w-md text-sm text-slate-400">Check the connection and try again. Your current page will remain available when the service returns.</p>
+          <h1 class="max-w-lg text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">We lost the trail.</h1>
+          <p class="mt-5 max-w-md text-lg leading-relaxed text-slate-300">Our detectives are chasing superhuman identities through the network. The Unhiro API is taking a breather.</p>
+          <p role="alert" class="mt-4 max-w-md text-sm text-slate-400">We couldn’t connect right now. Give it a moment, then try again.</p>
           <button type="button" class="mt-8 inline-flex items-center justify-center rounded-xl bg-indigo-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-indigo-950/50 transition hover:bg-indigo-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300" @click="retryConnection">Try again <span aria-hidden="true" class="ml-2">↗</span></button>
-          <p class="mt-8 text-xs uppercase tracking-[0.2em] text-slate-500">Unhiro · Identity intelligence</p>
+          <p class="mt-8 text-xs uppercase tracking-[0.2em] text-slate-500">Unhiro · Identity investigation in progress</p>
         </div>
         <div class="order-1 lg:order-2">
-          <img :src="identityNetwork" alt="Connected identities and resources in a network map" class="mx-auto w-full max-w-xl drop-shadow-[0_30px_55px_rgba(54,75,220,0.22)]" />
+          <img :src="identityChase" alt="A glowing detective chasing superhero identities through a network maze" class="mx-auto w-full max-w-xl drop-shadow-[0_30px_55px_rgba(54,75,220,0.22)]" />
         </div>
       </div>
     </div>
   </main>
-  <main v-else-if="!user || previewLogin" class="relative isolate flex min-h-screen items-center overflow-hidden bg-slate-950 text-slate-100">
+  <main v-else-if="previewLogin || (!user && !previewDenied)" class="relative isolate flex min-h-screen items-center overflow-hidden bg-slate-950 text-slate-100">
     <img :src="loginNetwork" alt="" aria-hidden="true" class="pointer-events-none absolute inset-0 -z-20 h-full w-full object-cover object-[62%_center]" />
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-r from-slate-950/95 via-slate-950/75 to-slate-950/10" />
     <div class="w-full max-w-[1440px] mx-auto px-6 py-10 sm:px-12 lg:px-20">
@@ -98,7 +102,7 @@ function microsoft() {
       </form>
     </div>
   </main>
-  <main v-else-if="!user.capabilities.length || (route.path.startsWith('/settings') && !can('platforms.view')) || (route.path.startsWith('/workbench') && !can('workbench.execute'))" class="min-h-screen grid place-items-center p-6 bg-surface">
+  <main v-else-if="previewDenied || !user?.capabilities.length || (route.path.startsWith('/settings') && !can('platforms.view')) || (route.path.startsWith('/workbench') && !can('workbench.execute'))" class="min-h-screen grid place-items-center p-6 bg-surface">
     <div class="card p-8 max-w-md w-full space-y-4"><img src="/favicon.svg" alt="" class="h-10 w-10" /><h1 class="page-title">Access denied</h1><p class="text-sm text-slate-400">Your account does not have permission to open this page.</p><div class="flex gap-2"><a class="toolbar-action" href="/">Go to dashboard</a><button class="toolbar-action" @click="logout">Sign out</button></div></div>
   </main>
   <RouterView v-else />

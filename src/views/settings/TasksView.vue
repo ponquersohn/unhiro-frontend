@@ -1,190 +1,171 @@
 <template>
-  <div class="space-y-4 h-full flex flex-col min-h-0">
-    <div class="flex items-center gap-3 shrink-0">
-      <span class="text-sm text-slate-400">{{ tasks?.total ?? 0 }} tasks</span>
-      <div class="flex-1" />
-      <select v-model="platformFilter" class="input-base w-48">
+  <div class="space-y-4">
+    <div v-if="summary" class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <button v-for="kpi in kpis" :key="kpi.label" type="button" class="card p-4 text-left hover:border-slate-500 transition-colors" @click="go({ view: 'runs', state: kpi.state, hours: kpi.hours })">
+        <span class="block text-xs text-slate-400">{{ kpi.label }}</span>
+        <span class="block mt-1 text-2xl font-semibold tabular-nums" :class="kpi.value && kpi.alert ? 'text-red-400' : 'text-slate-100'">{{ kpi.value }}</span>
+      </button>
+    </div>
+
+    <div v-if="schedulerIdle" class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="status">
+      <span class="mr-auto">{{ scheduler!.desired_running ? 'The scheduler is waiting for a free worker. Scheduled tasks start once it runs.' : 'The scheduler is stopped, so scheduled tasks do not start on their own.' }}</span>
+      <AppButton v-if="!scheduler!.desired_running && can('tasks.execute')" size="sm" :loading="busy === scheduler!.id" @click="act(scheduler!, 'start')">Start scheduler</AppButton>
+    </div>
+    <p v-if="actionError" class="text-sm text-red-400" role="alert">{{ actionError }}</p>
+
+    <div class="flex flex-wrap items-center gap-3 border-b border-slate-700/60">
+      <button v-for="tab in tabs" :key="tab.key" type="button" class="tab-link -mb-px" :class="view === tab.key && 'tab-link-active'" :aria-current="view === tab.key ? 'page' : undefined" @click="go({ view: tab.key })">{{ tab.label }}</button>
+      <select :value="platformId ?? ''" class="input-base !w-48 !py-1.5 mb-2 ml-auto" aria-label="Platform" @change="go({ platform: ($event.target as HTMLSelectElement).value || undefined })">
         <option value="">All platforms</option>
         <option v-for="p in platforms?.items" :key="p.id" :value="p.id">{{ p.display_name }}</option>
       </select>
     </div>
 
-    <div class="card !p-0 flex-1 min-h-[400px] overflow-hidden">
-      <DataGrid
-        export-name="tasks"
-        :column-defs="columnDefs"
-        :row-data="tasks?.items ?? []"
-        :loading="isLoading"
-        :get-row-id="getRowId"
-        search-placeholder="Search tasks…"
-        empty-message='<span style="color:#64748b">No tasks configured</span>'
-      />
-    </div>
-    <div v-if="selectedTask" class="card p-4 space-y-4">
-      <div class="flex items-center justify-between"><h2 class="section-heading">{{ titleCase(selectedTask.task_definition_name) }}</h2><button class="icon-action" type="button" aria-label="Close task details" @click="selectedTask = null">×</button></div>
-      <div v-if="!isScheduler(selectedTask)" class="flex flex-wrap items-end gap-2"><label class="control-label flex-1 min-w-[180px]">UTC cron<input v-model="scheduleDraft" class="input-base mt-1" placeholder="0 6 * * *" /></label><button class="btn-primary" @click="saveSchedule">Save schedule</button></div>
-      <p v-if="scheduleError" class="text-red-400 text-sm">{{ scheduleError }}</p>
-      <p class="text-xs text-slate-400">Next run: {{ selectedTask.next_run_at ? new Date(selectedTask.next_run_at).toLocaleString() : 'None' }}</p>
-      <p v-if="isScheduler(selectedTask)" class="text-xs text-slate-400">Scheduler: {{ selectedTask.desired_running ? (selectedTask.lease_expires_at && new Date(selectedTask.lease_expires_at) > new Date() ? 'running' : 'waiting for a worker') : 'stopped' }}</p>
-      <div class="flex items-center gap-2"><h3 class="section-heading mr-auto">Execution history</h3><span class="text-xs text-slate-400">Page {{ historyPage }}</span><button class="toolbar-action" :disabled="historyPage <= 1" @click="historyPage--">Previous</button><button class="toolbar-action" :disabled="!history || historyPage * 20 >= history.total" @click="historyPage++">Next</button></div>
-      <div class="max-h-44 overflow-y-auto divide-y divide-slate-700/50"><div v-for="run in history?.items ?? []" :key="run.id" class="py-2 text-xs text-slate-300">#{{ run.id }} · {{ run.state }} · {{ new Date(run.created_at).toLocaleString() }} <span v-if="run.scheduled_for">· scheduled {{ new Date(run.scheduled_for).toLocaleString() }}</span></div></div>
-    </div>
+    <template v-if="view === 'tasks'">
+      <div v-if="error" class="empty-state" role="alert">{{ apiError(error) }} <button class="toolbar-action ml-2" @click="refetch()">Retry</button></div>
+      <div v-else class="card overflow-x-auto">
+        <table class="table-base">
+          <thead><tr><th>Task</th><th>Last run</th><th>Recent runs</th><th>Schedule</th><th>Next run</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            <tr v-for="task in shown" :key="task.id">
+              <td class="min-w-[220px]">
+                <p class="font-medium text-slate-100">{{ taskLabel(task.task_definition_name) }} <AppBadge v-if="!task.enabled" variant="muted" size="sm" class="ml-1">Disabled</AppBadge></p>
+                <p class="text-xs text-slate-400">{{ platformName(task.platform_id) }}<span v-if="!platform(task.platform_id)?.enabled && platform(task.platform_id)"> · platform disabled</span></p>
+              </td>
+              <template v-if="isScheduler(task)">
+                <td colspan="4"><AppBadge :variant="schedulerRunning(task) && task.desired_running ? 'success' : task.desired_running ? 'warning' : 'muted'">{{ !task.desired_running ? 'Stopped' : schedulerRunning(task) ? 'Running' : 'Waiting for a worker' }}</AppBadge><span class="ml-3 text-xs text-slate-400">{{ taskDescription(task.task_definition_name) }}</span></td>
+              </template>
+              <template v-else>
+                <td class="min-w-[220px] max-w-sm">
+                  <button v-if="last(task)" type="button" class="text-left w-full" @click="open(last(task)!.id)">
+                    <span class="flex items-center gap-2"><RunStateBadge :state="last(task)!.state" /><span class="text-xs text-slate-400 whitespace-nowrap">{{ formatRelative(last(task)!.completed_at ?? last(task)!.created_at) }} · {{ runDuration(last(task)!, now.getTime()) }}</span></span>
+                    <span v-if="last(task)!.state === 'STARTED'" class="block mt-1.5">
+                      <span class="block h-1 rounded-full bg-surface overflow-hidden"><span class="block h-full bg-brand-500 transition-all" :style="{ width: `${last(task)!.progress ?? 0}%` }" /></span>
+                      <span class="block mt-1 text-xs text-slate-400 truncate">{{ last(task)!.message }}</span>
+                    </span>
+                    <span v-else-if="last(task)!.error" class="block mt-1 text-xs text-red-300 truncate" :title="last(task)!.error!">{{ last(task)!.error }}</span>
+                  </button>
+                  <span v-else class="text-xs text-slate-500">—</span>
+                </td>
+                <td><RunStrip :runs="task.recent_runs" @open="open" /></td>
+                <td class="text-xs text-slate-300 whitespace-nowrap" :title="task.schedule ?? undefined">{{ describeSchedule(task.schedule) }}</td>
+                <td class="text-xs text-slate-300 whitespace-nowrap">{{ task.next_run_at && task.enabled ? formatDate(task.next_run_at) : '—' }}</td>
+              </template>
+              <td>
+                <div class="flex items-center justify-end gap-1">
+                  <template v-if="can('tasks.execute')">
+                    <button v-if="stoppable(task)" type="button" class="icon-action" :disabled="busy === task.id" :title="isScheduler(task) ? 'Stop scheduler' : 'Cancel run'" :aria-label="isScheduler(task) ? 'Stop scheduler' : 'Cancel run'" @click="act(task, 'cancel')"><SquareIcon class="w-4 h-4" /></button>
+                    <button v-else type="button" class="icon-action" :disabled="busy === task.id || !task.enabled || !platform(task.platform_id)?.enabled" :title="isScheduler(task) ? 'Start scheduler' : 'Run now'" :aria-label="isScheduler(task) ? 'Start scheduler' : 'Run now'" @click="act(task, 'start')"><PlayIcon class="w-4 h-4" /></button>
+                  </template>
+                  <template v-if="!isScheduler(task)">
+                    <button type="button" class="icon-action" title="All runs" aria-label="All runs" @click="go({ view: 'runs', task: task.id })"><HistoryIcon class="w-4 h-4" /></button>
+                    <button v-if="can('tasks.manage')" type="button" class="icon-action" title="Edit task" aria-label="Edit task" @click="editing = task"><PencilIcon class="w-4 h-4" /></button>
+                  </template>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <AppSpinner v-if="isLoading" />
+        <p v-else-if="!shown.length" class="p-10 text-center text-sm text-slate-400">No tasks yet. Adding a platform creates its tasks.</p>
+      </div>
+    </template>
+    <RunsPanel v-else-if="view === 'runs'" :filter="filter" :task-name="filteredTask" @update:filter="setFilter" @open="open" />
+    <LogsPanel v-else :platform-id="platformId" @open="open" />
+
+    <RunDialog :run-id="runId" @close="go({ run: undefined })" @open="open" />
+    <TaskDialog :task="editing" :platform-name="editing ? platformName(editing.platform_id) : ''" :shared="!!editing && platform(editing.platform_id)?.credential_assignment_mode === 'basic'" @close="editing = null" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, h, defineComponent, type PropType } from 'vue'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
-import { PlayIcon, PauseIcon, Trash2Icon } from 'lucide-vue-next'
-import type { ColDef } from 'ag-grid-community'
-import { tasksApi, platformsApi, type Task } from '@/lib/api'
-import { titleCase } from '@/lib/utils'
-import DataGrid from '@/components/ui/DataGrid.vue'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { useNow } from '@vueuse/core'
+import { HistoryIcon, PencilIcon, PlayIcon, SquareIcon } from 'lucide-vue-next'
+import { platformsApi, runsApi, tasksApi, type RunFilter, type Task } from '@/lib/api'
+import { apiError } from '@/lib/rules'
+import { describeSchedule, isActive, isScheduler, runDuration, schedulerRunning, useCatalog } from '@/lib/tasks'
+import { formatDate, formatRelative } from '@/lib/utils'
+import { can } from '@/composables/useAccess'
+import AppBadge from '@/components/ui/AppBadge.vue'
+import AppButton from '@/components/ui/AppButton.vue'
+import AppSpinner from '@/components/ui/AppSpinner.vue'
+import LogsPanel from '@/components/tasks/LogsPanel.vue'
+import RunDialog from '@/components/tasks/RunDialog.vue'
+import RunsPanel from '@/components/tasks/RunsPanel.vue'
+import RunStateBadge from '@/components/tasks/RunStateBadge.vue'
+import RunStrip from '@/components/tasks/RunStrip.vue'
+import TaskDialog from '@/components/tasks/TaskDialog.vue'
 
-const qc = useQueryClient()
-const platformFilter = ref<number | ''>('')
-const runningTask = ref<number | null>(null)
-const selectedTask = ref<Task | null>(null)
-const scheduleDraft = ref('')
-const scheduleError = ref('')
-const historyPage = ref(1)
-const isScheduler = (t: Task) => t.task_definition_name.endsWith('.SchedulerTask')
-const { data: history } = useQuery({ queryKey: computed(() => ['task-history', selectedTask.value?.id, historyPage.value]), queryFn: () => tasksApi.history(selectedTask.value!.id, historyPage.value), enabled: computed(() => !!selectedTask.value) })
-function selectTask(t: Task) { selectedTask.value = t; scheduleDraft.value = t.schedule ?? ''; historyPage.value = 1; scheduleError.value = '' }
-async function saveSchedule() {
-  if (!selectedTask.value) return
-  try { const updated = await tasksApi.update(selectedTask.value.id, { ...selectedTask.value, schedule: scheduleDraft.value.trim() || null }); selectedTask.value = updated; scheduleError.value = ''; qc.invalidateQueries({ queryKey: ['tasks'] }) }
-  catch (error: any) { scheduleError.value = error?.response?.data?.detail ?? 'Could not save schedule' }
+// View, filters and the open run are in the URL, so a failed run can be shared as a link.
+const route = useRoute(), router = useRouter(), qc = useQueryClient()
+const { taskLabel, taskDescription } = useCatalog()
+const now = useNow({ interval: 1000 })
+
+const tabs = computed(() => [
+  { key: 'tasks', label: 'Tasks' },
+  ...(can('executions.view') ? [{ key: 'runs', label: 'Runs' }] : []),
+  ...(can('executions.logs.view') ? [{ key: 'logs', label: 'Logs' }] : []),
+])
+const text = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
+const number = (key: string) => Number(text(key)) || undefined
+const view = computed(() => tabs.value.find((t) => t.key === text('view'))?.key ?? 'tasks')
+const platformId = computed(() => number('platform'))
+const runId = computed(() => number('run') ?? null)
+const filter = computed<RunFilter>(() => ({ state: text('state'), hours: number('hours'), task_id: number('task'), platform_id: platformId.value }))
+
+function go(query: LocationQueryRaw) {
+  // Filters belong to the runs list; opening it again starts clean.
+  const keep = query.view ? { platform: route.query.platform } : route.query
+  router.push({ query: { ...keep, ...query } })
 }
+const open = (id: number) => go({ run: id })
+const setFilter = (f: RunFilter) => go({ state: f.state || undefined, hours: f.hours, task: f.task_id })
 
-const { data: tasks, isLoading } = useQuery({
-  queryKey: computed(() => ['tasks', platformFilter.value]),
-  queryFn: () => tasksApi.list({ platform_id: platformFilter.value || undefined, page_size: 100 }),
+const { data: tasks, isLoading, error, refetch } = useQuery({
+  queryKey: ['tasks'],
+  queryFn: () => tasksApi.list({ page_size: 100 }),
+  refetchInterval: (query) => (query.state.data?.items.some((t) => isActive(t.recent_runs?.[0])) ? 3000 : 15_000),
 })
+const { data: platforms } = useQuery({ queryKey: ['platforms'], queryFn: () => platformsApi.list({ page_size: 100 }) })
+const { data: summary } = useQuery({ queryKey: ['runs', 'summary'], queryFn: runsApi.summary, refetchInterval: 5000, enabled: can('executions.view') })
 
-const { data: platforms } = useQuery({
-  queryKey: ['platforms'],
-  queryFn: () => platformsApi.list({ page_size: 100 }),
+const shown = computed(() => (tasks.value?.items ?? []).filter((t) => !platformId.value || t.platform_id === platformId.value))
+const platform = (id: number) => platforms.value?.items.find((p) => p.id === id)
+// The system platform can be hidden from the platform list.
+const platformName = (id: number) => platform(id)?.display_name ?? 'System'
+const last = (task: Task) => task.recent_runs?.[0]
+const filteredTask = computed(() => {
+  const task = tasks.value?.items.find((t) => t.id === filter.value.task_id)
+  return task ? `${taskLabel(task.task_definition_name)} · ${platformName(task.platform_id)}` : `Task ${filter.value.task_id}`
 })
+const scheduler = computed(() => tasks.value?.items.find(isScheduler))
+const schedulerIdle = computed(() =>
+  scheduler.value && tasks.value!.items.some((t) => t.enabled && t.schedule) && !(scheduler.value.desired_running && schedulerRunning(scheduler.value)))
 
-function platformName(id: number) {
-  return platforms.value?.items.find((p) => p.id === id)?.display_name ?? `#${id}`
-}
+const kpis = computed(() => [
+  { label: 'Running', value: summary.value!.running, state: 'STARTED' },
+  { label: 'Queued', value: summary.value!.queued, state: 'QUEUED' },
+  { label: 'Succeeded, last 24 hours', value: summary.value!.succeeded_24h, state: 'SUCCESS', hours: 24 },
+  { label: 'Failed, last 24 hours', value: summary.value!.failed_24h, state: 'FAILURE,TIMEOUT', hours: 24, alert: true },
+])
 
-async function startTask(id: number) {
-  runningTask.value = id
+const editing = ref<Task | null>(null)
+const busy = ref<number | null>(null), actionError = ref('')
+const stoppable = (task: Task) => (isScheduler(task) ? !!task.desired_running : isActive(last(task)))
+async function act(task: Task, action: 'start' | 'cancel') {
+  busy.value = task.id
+  actionError.value = ''
   try {
-    await tasksApi.start(id)
-    qc.invalidateQueries({ queryKey: ['tasks'] })
-    qc.invalidateQueries({ queryKey: ['worker-stats'] })
+    await tasksApi[action](task.id)
+  } catch (e) {
+    actionError.value = apiError(e)
   } finally {
-    runningTask.value = null
+    busy.value = null
+    qc.invalidateQueries({ queryKey: ['tasks'] })
+    qc.invalidateQueries({ queryKey: ['runs'] })
   }
 }
-
-const { mutate: doToggle } = useMutation({
-  mutationFn: (t: Task) => tasksApi.update(t.id, { ...t, enabled: !t.enabled }),
-  onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
-})
-
-const { mutate: doDelete } = useMutation({
-  mutationFn: (id: number) => tasksApi.remove(id),
-  onSuccess: () => qc.invalidateQueries({ queryKey: ['tasks'] }),
-})
-
-const getRowId = (p: { data: Task }) => String(p.data.id)
-
-const TaskNameCell = defineComponent({
-  props: { params: { type: Object as PropType<{ data?: Task }>, required: true } },
-  setup(props) {
-    return () => {
-      const t = props.params.data
-      if (!t) return null
-      return h('div', { class: 'flex flex-col leading-tight py-1' }, [
-        h('span', { class: 'text-sm font-medium text-slate-200 truncate' }, titleCase(t.task_definition_name)),
-        h('span', { class: 'text-xs text-slate-500 font-mono truncate' }, t.task_definition_name),
-      ])
-    }
-  },
-})
-
-const ScheduleCell = defineComponent({
-  props: { params: { type: Object as PropType<{ value?: string | null }>, required: true } },
-  setup(props) {
-    return () => {
-      const v = props.params.value
-      if (!v) return h('span', { class: 'text-xs text-slate-600' }, 'manual')
-      return h('span', { class: 'font-mono text-xs text-slate-300' }, v)
-    }
-  },
-})
-
-const StatusCell = defineComponent({
-  props: { params: { type: Object as PropType<{ value?: boolean }>, required: true } },
-  setup(props) {
-    return () => {
-      const ok = !!props.params.value
-      return h(
-        'span',
-        {
-          class: [
-            'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium',
-            ok ? 'bg-green-500/20 text-green-400' : 'bg-slate-800 text-slate-500',
-          ],
-        },
-        ok ? 'enabled' : 'disabled',
-      )
-    }
-  },
-})
-
-const ActionsCell = defineComponent({
-  props: { params: { type: Object as PropType<{ data?: Task }>, required: true } },
-  setup(props) {
-    return () => {
-      const t = props.params.data
-      if (!t) return null
-      const btn = (icon: any, color: string, onClick: () => void, disabled = false) =>
-        h(
-          'button',
-          {
-            class: [
-              'inline-flex items-center justify-center w-7 h-7 rounded hover:bg-surface-100',
-              color,
-              disabled ? 'opacity-40 cursor-not-allowed' : '',
-            ],
-            disabled,
-            onClick: (e: Event) => {
-              e.stopPropagation()
-              if (!disabled) onClick()
-            },
-          },
-          h(icon, { class: 'w-3.5 h-3.5' }),
-        )
-      return h('div', { class: 'flex items-center gap-1' }, [
-        btn(PlayIcon, 'text-green-400', () => startTask(t.id), !t.enabled || (isScheduler(t) && !!t.desired_running)),
-        ...(isScheduler(t) ? [btn(PauseIcon, 'text-amber-400', async () => { await tasksApi.cancel(t.id); qc.invalidateQueries({ queryKey: ['tasks'] }) }, !t.desired_running)] : [btn(t.enabled ? PauseIcon : PlayIcon, t.enabled ? 'text-amber-400' : 'text-slate-400', () => doToggle(t))]),
-        ...(!isScheduler(t) ? [btn(Trash2Icon, 'text-red-400', () => {
-          if (confirm('Delete this task?')) doDelete(t.id)
-        })] : []),
-        h('button', { class: 'text-xs text-sky-400', onClick: () => selectTask(t) }, 'History / Edit'),
-      ])
-    }
-  },
-})
-
-const columnDefs: ColDef<Task>[] = [
-  { headerName: 'Task', field: 'task_definition_name', minWidth: 240, flex: 2, cellRenderer: TaskNameCell },
-  {
-    headerName: 'Platform',
-    field: 'platform_id',
-    width: 180,
-    valueFormatter: (p) => platformName(p.value),
-    cellClass: 'text-xs text-slate-400',
-  },
-  { headerName: 'Schedule', field: 'schedule', width: 160, cellRenderer: ScheduleCell },
-  { headerName: 'Status', field: 'enabled', width: 130, cellRenderer: StatusCell, filter: 'agTextColumnFilter', valueGetter: (p) => p.data && (isScheduler(p.data) ? p.data.desired_running : p.data.enabled) },
-  { headerName: 'Next run', field: 'next_run_at', width: 180, valueFormatter: (p) => p.value ? new Date(p.value).toLocaleString() : '—' },
-  { headerName: 'Actions', width: 200, cellRenderer: ActionsCell, sortable: false, filter: false, resizable: false },
-]
 </script>
