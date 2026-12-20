@@ -205,7 +205,8 @@ const KIND_OPTIONS: { value: IdentityKind; label: string }[] = [
   { value: 'workload', label: 'Workload' },
   { value: 'person', label: 'Person' },
 ]
-const selectedKinds = ref<string[]>(['workload'])
+const ALL_KINDS = KIND_OPTIONS.map((k) => k.value)
+const selectedKinds = ref<string[]>([...ALL_KINDS])
 const selectedRiskLevels = ref<string[]>([])
 const search = ref('')
 
@@ -240,13 +241,13 @@ function railParamsFor(filters: typeof debouncedFilters.value) {
 
 const hasActiveFilters = computed(
   () =>
-    selectedKinds.value.length > 0 ||
+    selectedKinds.value.length !== ALL_KINDS.length ||
     selectedRiskLevels.value.length > 0 ||
     search.value.trim().length > 0,
 )
 
 function clearFilters() {
-  selectedKinds.value = []
+  selectedKinds.value = [...ALL_KINDS]
   selectedRiskLevels.value = []
   search.value = ''
 }

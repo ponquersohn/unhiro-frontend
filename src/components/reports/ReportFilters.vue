@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { labels, levels, values, type Report, type Selection } from './model'
-defineProps<{ credential: boolean; filters: Selection; data?: Report }>()
+defineProps<{ keys: string[]; filters: Selection; data?: Report }>()
 const emit = defineEmits<{ pick: [Selection] }>()
 </script>
 <template>
@@ -15,7 +15,7 @@ const emit = defineEmits<{ pick: [Selection] }>()
     </button>
     <template v-if="data"
       ><select
-        v-for="k in credential ? ['kind', 'horizon'] : ['kind', 'risk', 'radius', 'coverage']"
+        v-for="k in keys"
         :key="k"
         :value="filters[k] || ''"
         @change="emit('pick', { [k]: ($event.target as HTMLSelectElement).value })"

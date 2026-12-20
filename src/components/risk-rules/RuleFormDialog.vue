@@ -104,7 +104,7 @@ const emit = defineEmits<{ 'update:modelValue': [value: boolean]; saved: [rule: 
 const qc = useQueryClient()
 // Built-in critical/high pairs, which the engine matches by tag and stage.
 const paired = computed(() => !!props.rule?.builtin && props.rule.tags_applied.includes('control'))
-const { data: rules } = useQuery({ queryKey: ['risk-rules'], queryFn: () => riskRulesApi.list({ page_size: 100 }) })
+const { data: rules } = useQuery({ queryKey: ['risk-rules'], queryFn: () => riskRulesApi.listAll() })
 const others = computed(() => (rules.value?.items ?? []).filter((r) => r.id !== props.rule?.id))
 
 const blank = () => ({

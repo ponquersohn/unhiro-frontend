@@ -129,7 +129,7 @@ const todo = computed(() => {
   if (!form.display_name.trim()) return 'Enter a name'
   const fields = missing(definition.value, form.config)
   if (fields.length) return `Under Collection, set: ${fields.join(', ')}`
-  return !props.platform && form.platform_type === 'cyera' && !form.credential_id ? 'Select a credential' : ''
+  return !props.platform && ['cyera', 'active_directory'].includes(form.platform_type) && !form.credential_id ? 'Select a credential' : ''
 })
 
 async function saveTasks() {

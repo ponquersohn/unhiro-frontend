@@ -109,8 +109,8 @@ export function graphStyle(): StylesheetJson {
     { selector: 'edge[?derived]', style: { width: 2.5, 'line-color': '#f87171', 'target-arrow-color': '#f87171' } },
     // Edges to members of an opened group are implied by the group box.
     { selector: 'edge.in-group', style: { display: 'none' } },
-    { selector: 'edge.labelled, edge.highlight', style: { label: 'data(label)' } },
-    { selector: 'edge.highlight', style: { display: 'element', width: 2.5, color: '#e2e8f0', 'z-index': 10 } },
+    { selector: 'edge.labelled, edge.highlight, edge.pinned', style: { label: 'data(label)' } },
+    { selector: 'edge.highlight, edge.pinned', style: { display: 'element', width: 2.5, color: '#e2e8f0', 'z-index': 10 } },
     { selector: '.dim', style: { opacity: 0.15 } },
     { selector: 'node.match', style: { 'border-color': '#facc15', 'border-width': 3 } },
     { selector: 'node:selected', style: { 'border-color': '#818cf8', 'border-width': 4 } },
