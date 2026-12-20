@@ -57,6 +57,23 @@ function sync(elements: ElementDefinition[]) {
     }
   })
   applySearch()
+  applySelection()
+}
+
+/** Select the chosen element and keep its relations visible, including edges a group box hides. */
+function applySelection() {
+  const graph = cy.value
+  if (!graph) return
+  const selection = props.selected
+  graph.batch(() => {
+    graph.elements().unselect()
+    graph.edges().removeClass('pinned')
+    if (!selection) return
+    const ele = graph.getElementById(selection.id)
+    if (ele.empty()) return
+    ele.select()
+    if (ele.isNode()) ele.connectedEdges().addClass('pinned')
+  })
 }
 
 function runLayout(fitAfter = false) {
@@ -146,12 +163,7 @@ watch(() => props.elements, elements => sync(elements))
 watch(() => props.structure, () => runLayout())
 watch(() => [props.layout, props.spacing], () => runLayout(true))
 watch(() => props.search, applySearch)
-watch(() => props.selected, selection => {
-  const graph = cy.value
-  if (!graph) return
-  graph.elements().unselect()
-  if (selection) graph.getElementById(selection.id).select()
-})
+watch(() => props.selected, applySelection)
 
 onBeforeUnmount(() => {
   observer.disconnect()
