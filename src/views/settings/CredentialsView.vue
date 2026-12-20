@@ -24,22 +24,25 @@
     <!-- Create credential dialog -->
     <AppDialog v-model="showCreate" title="Add Credential" max-width="lg">
       <div class="space-y-4">
-        <AppInput v-model="form.name" label="Name" placeholder="e.g. Contoso Entra ID or Cyera" />
+        <AppInput v-model="form.name" label="Name" placeholder="e.g. Contoso Entra ID or corp.example.com" />
         <AppInput v-model="form.description" label="Description (optional)" />
 
-        <AppInput v-model="form.client_id" label="Client ID" />
-        <AppInput v-model="form.client_secret" label="Client secret" type="password" />
+        <label class="control-label block">Type
+          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option></select>
+        </label>
+        <AppInput v-model="form.id" :label="account ? 'Username' : 'Client ID'" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
+        <AppInput v-model="form.secret" :label="account ? 'Password' : 'Client secret'" type="password" autocomplete="new-password" />
       </div>
       <template #footer>
         <AppButton variant="secondary" @click="showCreate = false">Cancel</AppButton>
-        <AppButton :loading="creating" :disabled="!form.name || !form.client_id || !form.client_secret" @click="createCredential">Create</AppButton>
+        <AppButton :loading="creating" :disabled="!form.name || !form.id || !form.secret" @click="createCredential">Create</AppButton>
       </template>
     </AppDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, h, defineComponent, type PropType } from 'vue'
+import { ref, reactive, computed, h, defineComponent, type PropType } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { PlusIcon, Trash2Icon } from 'lucide-vue-next'
 import type { ColDef } from 'ag-grid-community'
@@ -59,7 +62,9 @@ function redactCredential(row: Record<string, any>) {
 const qc = useQueryClient()
 const showCreate = ref(false)
 
-const form = reactive({ name: '', description: '', client_id: '', client_secret: '' })
+const empty = { name: '', description: '', credential_type: 'client_secret', id: '', secret: '' }
+const form = reactive({ ...empty })
+const account = computed(() => form.credential_type === 'username_password')
 
 const { data: credentials, isLoading } = useQuery({
   queryKey: ['credentials'],
@@ -67,11 +72,14 @@ const { data: credentials, isLoading } = useQuery({
 })
 
 const { mutate: doCreate, isPending: creating } = useMutation({
-  mutationFn: () => credentialsApi.create({ ...form, credential_type: 'client_secret', enabled: true }),
+  mutationFn: () => credentialsApi.create({
+    name: form.name, description: form.description, credential_type: form.credential_type, enabled: true,
+    ...(account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
+  }),
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['credentials'] })
     showCreate.value = false
-    Object.assign(form, { name: '', description: '', client_id: '', client_secret: '' })
+    Object.assign(form, empty)
   },
 })
 
@@ -130,7 +138,7 @@ const ActionsCell = defineComponent({
 
 const columnDefs: ColDef<Credential>[] = [
   { headerName: 'Name', field: 'name', minWidth: 200, flex: 2, cellClass: 'font-medium text-slate-200' },
-  { headerName: 'Client ID', field: 'client_id', minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
+  { headerName: 'Client ID or username', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
   { headerName: 'Status', field: 'enabled', width: 130, cellRenderer: StatusBadge, filter: 'agTextColumnFilter' },
   {
     headerName: 'Created',

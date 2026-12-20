@@ -14,14 +14,15 @@ export function useInventoryPlatforms() {
     queryFn: () => http.get<PaginatedResponse<Platform>>('/inventory/sources').then(r => r.data),
   })
   const platforms = computed<Platform[]>(() => (data.value?.items ?? []).filter((p) => p.platform_type === 'entraid'))
-  const byId = computed(() => new Map(platforms.value.map((p) => [p.id, p])))
+  const byId = computed(() => new Map((data.value?.items ?? []).map((p) => [p.id, p])))
+  const directoryPlatforms = computed(() => (data.value?.items ?? []).filter((p) => p.platform_type === 'active_directory'))
   const nameOf = (id: number | null | undefined) => {
     if (id == null) return ''
     const p = byId.value.get(id)
     return p ? p.display_name || p.name : `#${id}`
   }
   const azurePlatforms = computed(() => (data.value?.items ?? []).filter(p => p.platform_type === 'azure' && p.enabled))
-  return { platforms, azurePlatforms, isLoading, byId, nameOf }
+  return { platforms, azurePlatforms, directoryPlatforms, isLoading, byId, nameOf }
 }
 
 /** Selected source platform id (undefined = all), backed by `?platform=`. */
@@ -48,6 +49,27 @@ export const azureSections = {
   'role-assignments': 'Role Assignments',
   'role-definitions': 'Role Definitions',
   coverage: 'Coverage',
+}
+
+export const directorySections: Record<string, string> = {
+  overview: 'Overview',
+  user: 'Users',
+  group: 'Groups',
+  computer: 'Computers',
+  service_account: 'Managed Service Accounts',
+  ou: 'Organizational Units',
+  gpo: 'Group Policies',
+  certificate_template: 'Certificate Templates',
+  certificate_authority: 'Certificate Authorities',
+  domain: 'Domains',
+}
+
+export function useDirectorySection() {
+  const route = useRoute()
+  return computed(() => {
+    const key = String(route.query.section || '')
+    return Object.prototype.hasOwnProperty.call(directorySections, key) ? key : 'overview'
+  })
 }
 
 export function useAzureSection() {

@@ -18,6 +18,11 @@ export const catalog = [
     'Executive Overview',
     'Review elevated risk, data exposure and identities facing credential expiry.',
   ],
+  [
+    'key-vault-access',
+    'Key Vault Access',
+    'Find service principals that can control key vaults or read their secrets, and how widely.',
+  ],
 ]
 export type Group = Record<string, string> & { n: number }
 export type Report = {
@@ -38,11 +43,18 @@ export const labels: Selection = {
   expiring: 'Expiry ≤90 days',
   day: 'UTC date',
   horizon: 'Expiry bucket',
+  level: 'Vault access',
+  reach: 'Widest grant',
+  via: 'Granted',
 }
 export const levels = ['unknown', 'none', 'low', 'medium', 'high', 'critical']
+// Key vault access, strongest first, and grant scope, widest first.
+export const vaultLevels = ['control', 'change', 'read secrets', 'list secrets', 'keys only']
+export const vaultReach = ['management group', 'subscription', 'resource group', 'vault']
+const order = [...levels, ...vaultLevels, ...vaultReach]
 export function values(groups: Group[], key: string) {
   return [...new Set(groups.map((g) => g[key]))].sort(
-    (a, b) => levels.indexOf(a) - levels.indexOf(b) || a.localeCompare(b),
+    (a, b) => order.indexOf(a) - order.indexOf(b) || a.localeCompare(b),
   )
 }
 export function count(groups: Group[], filter: Selection) {
@@ -54,5 +66,9 @@ export const color = (key: string) =>
       ...RISK_COLORS,
       person: '#7996ff',
       workload: '#bc89ff',
+      control: RISK_COLORS.critical,
+      change: RISK_COLORS.high,
+      'read secrets': RISK_COLORS.medium,
+      'list secrets': RISK_COLORS.low,
     }) as Selection
   )[key] || '#68bafa'

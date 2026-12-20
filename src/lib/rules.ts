@@ -2,13 +2,17 @@
 import type { RiskRule } from '@/lib/api'
 import { plural, resourceType } from '@/lib/azure-names'
 
-const PLATFORM: Record<string, string> = { azure: 'Azure', entraid: 'Entra ID' }
+const PLATFORM: Record<string, string> = { azure: 'Azure', entraid: 'Entra ID', active_directory: 'Active Directory' }
 const TARGET: Record<string, string> = {
   app_registration: 'app registrations',
   application: 'app registrations',
   service_principal: 'service principals',
   user: 'users',
   group: 'groups',
+  computer: 'computers',
+  domain: 'domains',
+  object: 'directory objects',
+  certificate_template: 'certificate templates',
   resource: 'resources',
   identity: 'users, groups and service principals',
   persona: 'identities',

@@ -10,7 +10,17 @@ import {
   LegendComponent,
 } from 'echarts/components'
 import { SVGRenderer } from 'echarts/renderers'
-import { values, count, color, labels, levels, type Report, type Selection } from './model'
+import {
+  values,
+  count,
+  color,
+  labels,
+  levels,
+  vaultLevels,
+  vaultReach,
+  type Report,
+  type Selection,
+} from './model'
 ec.use([
   HeatmapChart,
   ScatterChart,
@@ -137,6 +147,34 @@ function option() {
           tip: day + ' · ' + kind + ' · ' + count(g, { kind, day }),
         })),
       })),
+    }
+  }
+  if (mode === 'key-vault-access') {
+    // Strongest access at the top, widest grant on the left.
+    const rows = [...vaultLevels].reverse()
+    const data = vaultReach.flatMap((reach, i) =>
+      rows.flatMap((level, j) => {
+        const pick = { reach, level },
+          n = count(g, pick)
+        return n
+          ? [{ value: [i, j, n], pick, tip: level + ' · ' + reach + ' · ' + n, itemStyle: { color: color(level) } }]
+          : []
+      }),
+    )
+    const max = Math.max(1, ...data.map((d) => d.value[2]))
+    return {
+      ...base,
+      grid: { ...base.grid, left: mini ? 5 : 110 },
+      xAxis: axis(vaultReach, labels.reach),
+      yAxis: { ...axis(rows, labels.level), nameGap: 90 },
+      series: [
+        {
+          type: 'scatter',
+          symbolSize: (v: number[]) => Math.max(4, Math.sqrt(v[2] / max) * (mini ? 24 : 50)),
+          label: { show: !mini, color: '#899aba', formatter: (e: any) => e.value[2] + '', position: 'top' },
+          data,
+        },
+      ],
     }
   }
   if (mode in labels) {

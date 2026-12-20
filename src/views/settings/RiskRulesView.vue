@@ -87,7 +87,7 @@ const riskLevelFilter = ref<string>('')
 
 const { data: rules, isLoading } = useQuery({
   queryKey: ['risk-rules'],
-  queryFn: () => riskRulesApi.list({ page_size: 100 }),
+  queryFn: () => riskRulesApi.listAll(),
 })
 
 const { data: runs } = useQuery({ queryKey: ['risk-rule-runs'], queryFn: riskRulesApi.runs, refetchInterval: 10000 })

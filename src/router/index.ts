@@ -49,6 +49,7 @@ const router = createRouter({
           children: [
             { path: '', redirect: '/inventory/azure' },
             { path: 'azure', component: () => import('@/views/inventory/AzureView.vue'), meta: { title: 'Microsoft Azure' } },
+            { path: 'directory', component: () => import('@/views/inventory/DirectoryView.vue'), meta: { title: 'Active Directory' } },
             { path: 'entra', name: 'inventory-entra', component: () => import('@/views/inventory/EntraOverview.vue'), meta: { title: 'Microsoft Entra ID' } },
             { path: 'apps', name: 'inventory-apps', component: () => import('@/views/inventory/AppsView.vue'), meta: { title: 'App Registrations' } },
             { path: 'service-principals', name: 'inventory-service-principals', component: () => import('@/views/inventory/ServicePrincipalsView.vue'), meta: { title: 'Service Principals' } },

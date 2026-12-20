@@ -30,7 +30,7 @@
         :to="group.to"
         class="px-3 py-1.5 rounded-md font-medium"
         :class="
-          isActive('/inventory/azure') === (group.to === '/inventory/azure')
+          group.to === currentGroup
             ? 'bg-brand-500/15 text-brand-400'
             : 'text-slate-400 hover:text-slate-200'
         "
@@ -48,7 +48,7 @@
         }"
         class="tab-link -mb-px whitespace-nowrap"
         :class="
-          (azure ? section === tab.section : isActive(tab.to))
+          (tab.section ? activeSection === tab.section : isActive(tab.to))
             ? 'border-brand-500 text-brand-400'
             : 'border-transparent text-slate-500 hover:text-slate-300'
         "
@@ -66,23 +66,28 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { computed } from 'vue'
-import { azureSections, useAzureSection, useAzureSource, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
+import { azureSections, directorySections, useAzureSection, useAzureSource, useDirectorySection, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 
 const route = useRoute()
-const { platforms } = useInventoryPlatforms()
+const { platforms, directoryPlatforms } = useInventoryPlatforms()
 const { azurePlatforms, current } = useAzureSource()
 const azure = computed(() => isActive('/inventory/azure'))
-const sources = computed(() => azure.value ? azurePlatforms.value : platforms.value)
+const directory = computed(() => isActive('/inventory/directory'))
+const currentGroup = computed(() => azure.value ? '/inventory/azure' : directory.value ? '/inventory/directory' : '/inventory/entra')
+const sources = computed(() => azure.value ? azurePlatforms.value : directory.value ? directoryPlatforms.value : platforms.value)
 const selected = useInventorySource()
 const source = computed({
   get: () => azure.value ? current.value?.id : selected.value,
   set: (value: number | undefined) => { selected.value = value },
 })
 const section = useAzureSection()
+const directorySection = useDirectorySection()
+const activeSection = computed(() => directory.value ? directorySection.value : section.value)
 
 const groups = [
   { to: '/inventory/azure', label: 'Microsoft Azure' },
   { to: '/inventory/entra', label: 'Microsoft Entra ID' },
+  { to: '/inventory/directory', label: 'Windows Active Directory' },
 ]
 const tabs = [
   { to: '/inventory/entra', label: 'Overview' },
@@ -96,6 +101,7 @@ const tabs = [
 
 const visibleTabs = computed(() => azure.value
   ? Object.entries(azureSections).map(([section, label]) => ({ to: '/inventory/azure', section, label }))
+  : directory.value ? Object.entries(directorySections).map(([section, label]) => ({ to: '/inventory/directory', section, label }))
   : tabs.map(tab => ({ ...tab, section: undefined })))
 
 const descriptions: Record<string, string> = {
@@ -109,9 +115,11 @@ const descriptions: Record<string, string> = {
 }
 const pageTitle = computed(() => azure.value
   ? section.value === 'overview' ? 'Azure overview' : azureSections[section.value as keyof typeof azureSections] ?? 'Azure resources'
+  : directory.value ? directorySection.value === 'overview' ? 'Active Directory overview' : directorySections[directorySection.value]
   : tabs.find(tab => isActive(tab.to))?.label === 'Overview' ? 'Entra ID overview' : tabs.find(tab => isActive(tab.to))?.label ?? 'Entra ID inventory')
 const pageDescription = computed(() => azure.value
   ? 'Microsoft Azure resources and access in the selected source'
+  : directory.value ? 'Windows Active Directory objects and who controls them'
   : descriptions[route.path] ?? 'Microsoft Entra ID inventory')
 
 function isActive(path: string) {

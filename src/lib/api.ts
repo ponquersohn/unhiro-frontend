@@ -281,6 +281,7 @@ export interface Credential {
   client_id?: string
   client_secret?: string
   username?: string
+  password?: string
   thumbprint?: string
   subject?: string
   token_type?: string
@@ -700,6 +701,14 @@ export const riskRulesApi = {
     page_size?: number
   }) =>
     http.get<PaginatedResponse<RiskRule>>('/risk/rules', { params }).then((r) => r.data),
+  // The API returns at most 100 a page.
+  listAll: async () => {
+    const result = await riskRulesApi.list({ page: 1, page_size: 100 })
+    for (let page = 2; page <= result.total_pages; page++) {
+      result.items.push(...(await riskRulesApi.list({ page, page_size: 100 })).items)
+    }
+    return result
+  },
 
   get: (id: string) =>
     http.get<RiskRule>(`/risk/rules/${id}`).then((r) => r.data),
@@ -1038,6 +1047,34 @@ export const usersApi = {
     http.get<PaginatedResponse<UserSummary>>('/entraid/users', { params }).then((r) => r.data),
   get: (objectId: string, platform_id?: number | null) =>
     http.get<UserDetail>(`/entraid/users/${encodeURIComponent(objectId)}`, { params: { platform_id } }).then((r) => r.data),
+}
+
+/** Any Active Directory object; which properties it has depends on `object_type`. */
+export interface DirectoryObject extends Record<string, unknown> {
+  object_id: string
+  object_type: string
+  display_name?: string | null
+  source_platform_id: number
+}
+interface Bucket { value: string; total: number }
+export interface DirectoryOverview {
+  generated_at: string
+  domains: { platform_id: number; name: string; collected: string }[]
+  users: Record<'total' | 'enabled' | 'spn' | 'no_preauth' | 'never_expires' | 'no_password' | 'stale' | 'employee_id', number>
+  computers: Record<'total' | 'enabled' | 'controllers' | 'laps' | 'stale' | 'unconstrained', number>
+  groups: { total: number; scopes: Bucket[] }
+  systems: Bucket[]
+  admins: Bucket[]
+  people: Record<string, number>
+  objects: Record<string, number>
+  risk: Record<string, Record<string, number>>
+  findings: { rule_id: string; rule: string; risk_level: string; objects: number }[]
+}
+export const activeDirectoryApi = {
+  list: (params: InventoryListParams & { type: string }) =>
+    http.get<PaginatedResponse<DirectoryObject>>('/active-directory/objects', { params }).then((r) => r.data),
+  overview: (platformId?: number, refresh = false) =>
+    http.get<DirectoryOverview>('/active-directory/overview', { params: { platform_id: platformId, refresh: refresh || undefined } }).then((r) => r.data),
 }
 
 // Details read from the source on request; the backend keeps them for an hour.

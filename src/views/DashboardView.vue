@@ -277,7 +277,7 @@ const { data: findings, isLoading: findingsLoading } = useQuery({
 
 const { data: rules, isLoading: rulesLoading } = useQuery({
   queryKey: ['risk-rules'],
-  queryFn: () => riskRulesApi.list({ page_size: 200 }),
+  queryFn: () => riskRulesApi.listAll(),
 })
 
 const enabledRules = computed(() => rules.value?.items.filter((r) => r.enabled).length ?? 0)

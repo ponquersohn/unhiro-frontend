@@ -16,7 +16,15 @@ const route = useRoute(),
 const slug = computed(() => String(route.params.slug || ''))
 const item = computed(() => catalog.find((c) => c[0] === slug.value))
 const credential = computed(() => slug.value === 'credential-health')
-const previewMetric = [0, 1, 2, 0, 1]
+const vault = computed(() => slug.value === 'key-vault-access')
+const previewMetric = [0, 1, 2, 0, 1, 1]
+const filterKeys = computed(() =>
+  credential.value
+    ? ['kind', 'horizon']
+    : vault.value
+      ? ['kind', 'level', 'reach', 'via']
+      : ['kind', 'risk', 'radius', 'coverage'],
+)
 const defaults = ['kind', 'risk', 'radius']
 const dimensions = Object.keys(labels).slice(0, 7)
 const dims = computed(() => {
@@ -73,14 +81,19 @@ const { data: rows, isError: rowError } = useQuery({
       })
     ).data,
 })
+const extra: Selection = { score: 'Score', vaults: 'Vaults (widest grant)', grants: 'Grants' }
 const columns = computed(() =>
   (credential.value
     ? ['name', 'kind', 'day']
-    : ['name', 'kind', 'score', 'risk', 'direct', 'inherited', 'radius']
+    : vault.value
+      ? ['name', 'kind', 'level', 'reach', 'vaults', 'grants']
+      : ['name', 'kind', 'score', 'risk', 'direct', 'inherited', 'radius']
   ).map((field) => ({
     field,
     headerName:
-      labels[field] || (field === 'score' ? 'Score' : credential.value ? 'Application' : 'Identity'),
+      labels[field] ||
+      extra[field] ||
+      (credential.value ? 'Application' : vault.value ? 'Service principal' : 'Identity'),
     flex: field === 'name' ? 2 : 1,
     sortable: false,
     filter: false,
@@ -116,7 +129,7 @@ async function printReport() {
   window.print()
 }
 const support = computed(() =>
-  credential.value ? 'calendar' : slug.value === 'risk-anatomy' ? 'direct' : 'risk',
+  credential.value ? 'calendar' : vault.value ? 'kind' : slug.value === 'risk-anatomy' ? 'direct' : 'risk',
 )
 </script>
 <template>
@@ -168,7 +181,7 @@ const support = computed(() =>
           <AppButton :disabled="!data || !rows" @click="printReport">Export PDF</AppButton>
         </div>
       </header>
-      <ReportFilters :filters="filters" :data="data" :credential="credential" @pick="pick" />
+      <ReportFilters :filters="filters" :data="data" :keys="filterKeys" @pick="pick" />
       <p v-if="isError">Report unavailable. Check the graph connection and retry.</p>
       <p v-else-if="!data && item">Calculating report…</p>
       <template v-else-if="data">
@@ -194,7 +207,9 @@ const support = computed(() =>
                 {{
                   credential
                     ? 'Upcoming expirations'
-                    : slug === 'executive-overview'
+                    : vault
+                      ? 'Service principals by vault access and widest grant'
+                      : slug === 'executive-overview'
                       ? 'Share of identities'
                       : slug === 'risk-anatomy'
                         ? 'Identities by risk source'
@@ -227,7 +242,7 @@ const support = computed(() =>
             </div>
           </div>
           <div class="panel investigation">
-            <h2>{{ credential ? 'Expiring credentials' : 'Ranked identities' }}</h2>
+            <h2>{{ credential ? 'Expiring credentials' : vault ? 'Service principals' : 'Ranked identities' }}</h2>
             <nav class="flex gap-3 my-3 items-center">
               <input v-model="search" class="mr-auto min-w-0" placeholder="Search name or ID" /><AppButton
                 size="sm"
