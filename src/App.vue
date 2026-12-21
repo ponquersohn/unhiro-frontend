@@ -1,19 +1,41 @@
 <script setup lang="ts">
 import { isAxiosError } from 'axios'
 import { ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { http } from '@/lib/api'
 import { bootstrap, useAccess, logout } from '@/composables/useAccess'
 import identityChase from '@/assets/illustrations/identity-chase.webp'
 import loginNetwork from '@/assets/illustrations/login-network.webp'
 const { user, can } = useAccess()
-const route = useRoute()
-const ready = ref(false), entra = ref(false), error = ref('')
+const route = useRoute(), router = useRouter()
+const ready = ref(false), entra = ref(false), entraLabel = ref('Sign in with Microsoft'), error = ref('')
 const previewLogin = ref(false)
 const username = ref(''), password = ref('')
 const unavailable = ref(false)
 const previewDenied = ref(false)
+
+const LOGIN_ERRORS: Record<string, string> = {
+  no_access: 'Your account has no access to Unhiro. Ask an administrator to give you a role.',
+  cancelled: 'Sign-in was cancelled.',
+  expired: 'Your sign-in took too long or was started again in another tab. Try again.',
+  failed: 'Single sign-on failed. Try again, or ask an administrator.',
+}
+const arrival = new URLSearchParams(location.search)
+const loginError = arrival.get('login_error')
+/** The visitor asked for the form, or was just sent back to it. */
+const showForm = arrival.get('local_logon') === 'true' || loginError !== null || arrival.has('signed_out')
+/** One automatic attempt per tab in this time, so a rejected session cannot loop. */
+const SSO_RETRY_MS = 2 * 60_000
+
+// Going back from the provider can restore this page as it was left: redirecting.
+addEventListener('pageshow', event => { if (event.persisted && !user.value) ready.value = true })
 onMounted(() => {
+  if (loginError !== null || arrival.has('signed_out')) {
+    router.isReady().then(() => {
+      const { login_error: _error, signed_out: _out, ...query } = route.query
+      return router.replace({ path: route.path, query, hash: route.hash })
+    })
+  }
   const preview = new URLSearchParams(location.search).get('preview')
   if (preview === 'login') {
     previewLogin.value = true
@@ -35,10 +57,12 @@ function retryConnection() {
   connect()
 }
 async function connect() {
+  let leaving = false
   ready.value = false
   unavailable.value = false
   try {
     await bootstrap()
+    sessionStorage.removeItem('ssoAttempt')
     const target = sessionStorage.getItem('returnTo')
     sessionStorage.removeItem('returnTo')
     if (target && new URL(target, location.origin).origin === location.origin && target !== location.pathname + location.search) location.replace(target)
@@ -48,9 +72,20 @@ async function connect() {
       unavailable.value = true
       return
     }
-    try { entra.value = (await http.get('/auth/providers', { timeout: 10000 })).data.entra }
+    try {
+      const found = (await http.get('/auth/providers', { timeout: 10000 })).data
+      entra.value = found.entra
+      if (found.entra_label) entraLabel.value = found.entra_label
+      if (loginError !== null) error.value = LOGIN_ERRORS[loginError] ?? LOGIN_ERRORS.failed
+      const recent = Date.now() - Number(sessionStorage.getItem('ssoAttempt')) < SSO_RETRY_MS
+      if (found.entra_default && !showForm && !recent) {
+        sessionStorage.setItem('ssoAttempt', String(Date.now()))
+        leaving = true
+        microsoft()
+      }
+    }
     catch { error.value = 'Authentication service unavailable' }
-  } finally { ready.value = true }
+  } finally { ready.value = !leaving }
 }
 async function login() {
   try {
@@ -60,7 +95,8 @@ async function login() {
   finally { password.value = '' }
 }
 function microsoft() {
-  sessionStorage.setItem('returnTo', location.pathname + location.search + location.hash)
+  // After a failed attempt, keep the page the visitor first asked for.
+  if (loginError === null || !sessionStorage.getItem('returnTo')) sessionStorage.setItem('returnTo', location.pathname + location.search + location.hash)
   location.assign('/api/v1/auth/login/entra')
 }
 </script>
@@ -94,10 +130,10 @@ function microsoft() {
       <form class="w-full max-w-md rounded-2xl border border-slate-500/40 bg-slate-900/80 p-7 sm:p-9 space-y-5 shadow-2xl shadow-black/40 backdrop-blur-xl" @submit.prevent="login">
         <img src="/favicon.svg" alt="" class="h-12 w-12" />
         <div><p class="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300 mb-2">Secure workspace</p><h1 class="text-2xl font-semibold tracking-tight">Sign in to Unhiro</h1><p class="page-subtitle">Identity intelligence workspace</p></div>
-        <button v-if="entra" type="button" class="btn-secondary w-full" @click="microsoft">Sign in with Microsoft</button>
+        <p v-if="error" role="alert" class="text-sm text-red-300">{{ error }}</p>
+        <button v-if="entra" type="button" class="btn-secondary w-full" @click="microsoft">{{ entraLabel }}</button>
         <label class="block control-label">Username<input v-model="username" autocomplete="username" required class="input-base mt-1"></label>
         <label class="block control-label">Password<input v-model="password" type="password" autocomplete="current-password" required class="input-base mt-1"></label>
-        <p v-if="error" role="alert" class="text-sm text-red-300">{{ error }}</p>
         <button type="submit" class="btn-primary w-full">Sign in</button>
       </form>
     </div>

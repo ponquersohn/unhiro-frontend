@@ -6,7 +6,7 @@
         <h1 class="page-title">Identity overview</h1>
         <p class="page-subtitle">Personas, risk findings, and recent discovery activity across platforms</p>
       </div>
-      <div class="flex items-center gap-3 text-xs text-slate-500">
+      <div v-if="can('workers.view')" class="flex items-center gap-3 text-xs text-slate-500">
         <span class="flex items-center gap-1.5">
           <span :class="['w-1.5 h-1.5 rounded-full', stats?.active_workers ? 'bg-green-400' : 'bg-slate-600']" />
           {{ stats?.active_workers ?? 0 }} workers
@@ -239,6 +239,7 @@ import { entityFromGraph } from '@/lib/entities'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
+import { can } from '@/composables/useAccess'
 import { UsersIcon, ShieldAlertIcon, LayersIcon, GavelIcon } from 'lucide-vue-next'
 import {
   workersApi,
@@ -259,6 +260,7 @@ import { staticSource } from '@/lib/export'
 const { data: stats } = useQuery({
   queryKey: ['worker-stats'],
   queryFn: workersApi.stats,
+  enabled: () => can('workers.view'),
   refetchInterval: 15_000,
 })
 

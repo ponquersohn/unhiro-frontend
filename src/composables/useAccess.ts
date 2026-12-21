@@ -30,5 +30,6 @@ export async function bootstrap() {
 }
 export async function logout() {
   await http.post('/auth/logout')
-  location.reload()
+  // Not a reload: with single sign-on as the default, that would sign straight back in.
+  location.assign('/?signed_out=1')
 }
