@@ -9,6 +9,7 @@ import ReportFilters from '@/components/reports/ReportFilters.vue'
 import Findings from '@/components/reports/Findings.vue'
 import Chart from '@/components/reports/Chart.vue'
 import Flow from '@/components/reports/Flow.vue'
+import VaultPaths from '@/components/reports/VaultPaths.vue'
 import { catalog, labels, type Selection, type Report } from '@/components/reports/model'
 import { http } from '@/lib/api'
 const route = useRoute(),
@@ -22,7 +23,7 @@ const filterKeys = computed(() =>
   credential.value
     ? ['kind', 'horizon']
     : vault.value
-      ? ['kind', 'level', 'reach', 'via']
+      ? ['kind', 'can', 'level', 'reach', 'via', 'status']
       : ['kind', 'risk', 'radius', 'coverage'],
 )
 const defaults = ['kind', 'risk', 'radius']
@@ -75,25 +76,32 @@ const { data: rows, isError: rowError } = useQuery({
   enabled: computed(() => !!item.value),
   queryFn: async ({ signal }) =>
     (
-      await http.get<{ items: Selection[]; more: boolean }>('/reports/' + slug.value + '/rows', {
+      await http.get<{ items: Selection[]; more: boolean; total?: number }>('/reports/' + slug.value + '/rows', {
         params: { ...filters.value, search: term.value, page: page.value },
         signal,
       })
     ).data,
 })
-const extra: Selection = { score: 'Score', vaults: 'Vaults (widest grant)', grants: 'Grants' }
+const extra: Selection = {
+  score: 'Score',
+  vaults: 'Vaults, any access',
+  read_vaults: 'Reads secrets in',
+  change_vaults: 'Changes in',
+  control_vaults: 'Controls',
+  paths: 'Paths',
+}
 const columns = computed(() =>
   (credential.value
     ? ['name', 'kind', 'day']
     : vault.value
-      ? ['name', 'kind', 'level', 'reach', 'vaults', 'grants']
+      ? ['name', 'kind', 'level', 'reach', 'read_vaults', 'change_vaults', 'control_vaults', 'vaults', 'paths', 'status']
       : ['name', 'kind', 'score', 'risk', 'direct', 'inherited', 'radius']
   ).map((field) => ({
     field,
     headerName:
       labels[field] ||
       extra[field] ||
-      (credential.value ? 'Application' : vault.value ? 'Service principal' : 'Identity'),
+      (credential.value ? 'Application' : vault.value ? 'Principal' : 'Identity'),
     flex: field === 'name' ? 2 : 1,
     sortable: false,
     filter: false,
@@ -127,6 +135,38 @@ async function share() {
 async function printReport() {
   if (document.fullscreenElement) await document.exitFullscreen()
   window.print()
+}
+// Key vault access: a row opens its paths beside the table; exports cover every row.
+const chosen = ref<Selection | null>(null)
+watch([slug, filters], () => (chosen.value = null))
+function openRow(row: Selection) {
+  if (vault.value) chosen.value = row
+  else
+    router.push({
+      name: 'entity-detail',
+      params: { entityKind: credential.value ? 'credentials' : 'personas', entityId: row.id },
+    })
+}
+const exporting = ref('')
+async function exportCsv(what: 'principals' | 'paths') {
+  exporting.value = what
+  try {
+    const response = await http.get<Blob>('/reports/key-vault-access/export', {
+      params: { ...filters.value, search: term.value, what },
+      responseType: 'blob',
+    })
+    const name = /filename="([^"]+)"/.exec(String(response.headers['content-disposition']))?.[1]
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(response.data)
+    link.download = name || `key-vault-access-${what}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  } catch {
+    notice.value = 'Export failed. Try again.'
+    setTimeout(() => (notice.value = ''), 4000)
+  } finally {
+    exporting.value = ''
+  }
 }
 const support = computed(() =>
   credential.value ? 'calendar' : vault.value ? 'kind' : slug.value === 'risk-anatomy' ? 'direct' : 'risk',
@@ -178,6 +218,14 @@ const support = computed(() =>
           <span v-if="notice" class="mr-2 text-xs text-slate-400" role="status">{{ notice }}</span>
           <AppButton variant="secondary" @click="share">Copy link</AppButton>
           <AppButton variant="secondary" @click="expand(root)">Presentation</AppButton>
+          <template v-if="vault"
+            ><AppButton variant="secondary" :disabled="!!exporting" @click="exportCsv('principals')">{{
+              exporting === 'principals' ? 'Exporting…' : 'Export CSV'
+            }}</AppButton
+            ><AppButton variant="secondary" :disabled="!!exporting" @click="exportCsv('paths')">{{
+              exporting === 'paths' ? 'Exporting…' : 'Export paths CSV'
+            }}</AppButton></template
+          >
           <AppButton :disabled="!data || !rows" @click="printReport">Export PDF</AppButton>
         </div>
       </header>
@@ -208,7 +256,7 @@ const support = computed(() =>
                   credential
                     ? 'Upcoming expirations'
                     : vault
-                      ? 'Service principals by vault access and widest grant'
+                      ? 'Principals by strongest access and the scope it was granted at'
                       : slug === 'executive-overview'
                       ? 'Share of identities'
                       : slug === 'risk-anatomy'
@@ -242,7 +290,12 @@ const support = computed(() =>
             </div>
           </div>
           <div class="panel investigation">
-            <h2>{{ credential ? 'Expiring credentials' : vault ? 'Service principals' : 'Ranked identities' }}</h2>
+            <h2>
+              {{ credential ? 'Expiring credentials' : vault ? 'Principals' : 'Ranked identities' }}
+              <span v-if="rows?.total !== undefined" class="text-sm font-normal text-slate-400"
+                >· {{ rows.total.toLocaleString() }}{{ vault ? ' · select a row to see its paths' : '' }}</span
+              >
+            </h2>
             <nav class="flex gap-3 my-3 items-center">
               <input v-model="search" class="mr-auto min-w-0" placeholder="Search name or ID" /><AppButton
                 size="sm"
@@ -254,18 +307,17 @@ const support = computed(() =>
             <p v-if="rowError">Rows unavailable</p>
             <p v-else-if="!rows">Loading records…</p>
             <template v-else
-              ><div class="h-96 grid-screen">
-                <DataGrid
-                  hide-toolbar
-                  :row-data="rows.items"
-                  :column-defs="columns"
-                  @row-click="
-                    (row) =>
-                      router.push({
-                        name: 'entity-detail',
-                        params: { entityKind: credential ? 'credentials' : 'personas', entityId: row.id },
-                      })
-                  "
+              ><div class="grid-screen flex gap-3" :class="chosen ? 'h-[560px]' : 'h-96'">
+                <div class="flex-1 min-w-0">
+                  <DataGrid hide-toolbar :row-data="rows.items" :column-defs="columns" @row-click="openRow" />
+                </div>
+                <VaultPaths
+                  v-if="vault && chosen"
+                  class="w-[420px] shrink-0"
+                  :principal-key="chosen.key"
+                  :name="chosen.name"
+                  :entity-id="chosen.id"
+                  @close="chosen = null"
                 />
               </div>
               <table class="hidden">

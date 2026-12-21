@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { labels, levels, values, type Report, type Selection } from './model'
+import { labels, levels, values, vaultLevels, type Report, type Selection } from './model'
 defineProps<{ keys: string[]; filters: Selection; data?: Report }>()
 const emit = defineEmits<{ pick: [Selection] }>()
 </script>
@@ -24,7 +24,9 @@ const emit = defineEmits<{ pick: [Selection] }>()
         <option
           v-for="v in ['risk', 'radius'].includes(k)
             ? [...levels.filter((v) => k !== 'risk' || v !== 'unknown'), 'elevated']
-            : values(data.groups, k)"
+            : k === 'can'
+              ? vaultLevels
+              : values(data.groups, k)"
           :value="v"
         >
           {{

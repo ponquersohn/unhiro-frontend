@@ -21,7 +21,7 @@ export const catalog = [
   [
     'key-vault-access',
     'Key Vault Access',
-    'Find service principals that can control key vaults or read their secrets, and how widely.',
+    'Find applications and people that can control key vaults or read their secrets, through which paths, and how widely.',
   ],
 ]
 export type Group = Record<string, string> & { n: number }
@@ -43,13 +43,15 @@ export const labels: Selection = {
   expiring: 'Expiry ≤90 days',
   day: 'UTC date',
   horizon: 'Expiry bucket',
-  level: 'Vault access',
-  reach: 'Widest grant',
+  level: 'Strongest access',
+  reach: 'Widest scope',
   via: 'Granted',
+  status: 'Status',
+  can: 'Can, on any vault',
 }
 export const levels = ['unknown', 'none', 'low', 'medium', 'high', 'critical']
 // Key vault access, strongest first, and grant scope, widest first.
-export const vaultLevels = ['control', 'change', 'read secrets', 'list secrets', 'keys only']
+export const vaultLevels = ['control', 'change', 'read secrets', 'list secrets', 'use keys']
 export const vaultReach = ['management group', 'subscription', 'resource group', 'vault']
 const order = [...levels, ...vaultLevels, ...vaultReach]
 export function values(groups: Group[], key: string) {

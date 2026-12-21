@@ -253,6 +253,13 @@ export interface Worker {
   total_tasks_failed: number
   registered_at: string
   running: { id: number; task_id: number; task_definition_name: string; platform_name: string; started_at?: string | null; progress?: number | null }[]
+  /** Slots running a task now, the scheduler and risk evaluations included. */
+  busy: number
+  free: number
+  /** The scheduler keeps one slot for as long as it runs. */
+  runs_scheduler: boolean
+  /** Parallelism set on the Workers page; the pool moves towards it within seconds. */
+  wanted_concurrency?: number | null
 }
 
 export interface WorkerStats {
@@ -267,6 +274,9 @@ export const workersApi = {
 
   stats: () =>
     http.get<WorkerStats>('/settings/workers/stats').then((r) => r.data),
+
+  setConcurrency: (name: string, concurrency: number) =>
+    http.put<Worker>('/settings/workers/concurrency', { name, concurrency }).then((r) => r.data),
 }
 
 // ─── Credentials ─────────────────────────────────────────────────────────────
