@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { labels, levels, values, vaultLevels, type Report, type Selection } from './model'
-defineProps<{ keys: string[]; filters: Selection; data?: Report }>()
+import { labels, levels, values, access, type Report, type Selection } from './model'
+defineProps<{ slug: string; keys: string[]; filters: Selection; data?: Report }>()
 const emit = defineEmits<{ pick: [Selection] }>()
 </script>
 <template>
@@ -25,14 +25,18 @@ const emit = defineEmits<{ pick: [Selection] }>()
           v-for="v in ['risk', 'radius'].includes(k)
             ? [...levels.filter((v) => k !== 'risk' || v !== 'unknown'), 'elevated']
             : k === 'can'
-              ? vaultLevels
-              : values(data.groups, k)"
+              ? access[slug].levels.map((l) => l[0])
+              : k === 'kind' && access[slug]
+                ? ['service principal', ...values(data.groups, k)]
+                : values(data.groups, k)"
           :value="v"
         >
           {{
             k === 'horizon'
               ? ({ '7': 'Under 7 days', '30': '7–30 days', '90': '30–90 days' } as Selection)[v]
-              : v
+              : v === 'service principal'
+                ? 'any service principal'
+                : v
           }}
         </option>
       </select></template

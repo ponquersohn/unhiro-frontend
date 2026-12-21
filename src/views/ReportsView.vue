@@ -9,20 +9,20 @@ import ReportFilters from '@/components/reports/ReportFilters.vue'
 import Findings from '@/components/reports/Findings.vue'
 import Chart from '@/components/reports/Chart.vue'
 import Flow from '@/components/reports/Flow.vue'
-import VaultPaths from '@/components/reports/VaultPaths.vue'
-import { catalog, labels, type Selection, type Report } from '@/components/reports/model'
+import AccessPaths from '@/components/reports/AccessPaths.vue'
+import { access, catalog, labels, type Selection, type Report } from '@/components/reports/model'
 import { http } from '@/lib/api'
 const route = useRoute(),
   router = useRouter()
 const slug = computed(() => String(route.params.slug || ''))
 const item = computed(() => catalog.find((c) => c[0] === slug.value))
 const credential = computed(() => slug.value === 'credential-health')
-const vault = computed(() => slug.value === 'key-vault-access')
-const previewMetric = [0, 1, 2, 0, 1, 1]
+const accessReport = computed(() => access[slug.value])
+const previewMetric = [0, 1, 2, 0, 1, 1, 2, 1]
 const filterKeys = computed(() =>
   credential.value
     ? ['kind', 'horizon']
-    : vault.value
+    : accessReport.value
       ? ['kind', 'can', 'level', 'reach', 'via', 'status']
       : ['kind', 'risk', 'radius', 'coverage'],
 )
@@ -82,26 +82,29 @@ const { data: rows, isError: rowError } = useQuery({
       })
     ).data,
 })
-const extra: Selection = {
-  score: 'Score',
-  vaults: 'Vaults, any access',
-  read_vaults: 'Reads secrets in',
-  change_vaults: 'Changes in',
-  control_vaults: 'Controls',
-  paths: 'Paths',
-}
+const extra = computed<Selection>(() => {
+  const a = accessReport.value
+  return {
+    score: 'Score',
+    paths: 'Paths',
+    ...(a && {
+      [a.total]: a.plural[0].toUpperCase() + a.plural.slice(1) + ', any access',
+      ...Object.fromEntries(a.levels.map(([, field, title]) => [field, title])),
+    }),
+  }
+})
 const columns = computed(() =>
   (credential.value
     ? ['name', 'kind', 'day']
-    : vault.value
-      ? ['name', 'kind', 'level', 'reach', 'read_vaults', 'change_vaults', 'control_vaults', 'vaults', 'paths', 'status']
+    : accessReport.value
+      ? ['name', 'kind', 'level', 'reach', ...accessReport.value.columns, accessReport.value.total, 'paths', 'status']
       : ['name', 'kind', 'score', 'risk', 'direct', 'inherited', 'radius']
   ).map((field) => ({
     field,
     headerName:
       labels[field] ||
-      extra[field] ||
-      (credential.value ? 'Application' : vault.value ? 'Principal' : 'Identity'),
+      extra.value[field] ||
+      (credential.value ? 'Application' : accessReport.value ? 'Principal' : 'Identity'),
     flex: field === 'name' ? 2 : 1,
     sortable: false,
     filter: false,
@@ -136,11 +139,11 @@ async function printReport() {
   if (document.fullscreenElement) await document.exitFullscreen()
   window.print()
 }
-// Key vault access: a row opens its paths beside the table; exports cover every row.
+// Access reports: a row opens its paths beside the table; exports cover every row.
 const chosen = ref<Selection | null>(null)
 watch([slug, filters], () => (chosen.value = null))
 function openRow(row: Selection) {
-  if (vault.value) chosen.value = row
+  if (accessReport.value) chosen.value = row
   else
     router.push({
       name: 'entity-detail',
@@ -151,14 +154,14 @@ const exporting = ref('')
 async function exportCsv(what: 'principals' | 'paths') {
   exporting.value = what
   try {
-    const response = await http.get<Blob>('/reports/key-vault-access/export', {
+    const response = await http.get<Blob>('/reports/' + slug.value + '/export', {
       params: { ...filters.value, search: term.value, what },
       responseType: 'blob',
     })
     const name = /filename="([^"]+)"/.exec(String(response.headers['content-disposition']))?.[1]
     const link = document.createElement('a')
     link.href = URL.createObjectURL(response.data)
-    link.download = name || `key-vault-access-${what}.csv`
+    link.download = name || `${slug.value}-${what}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   } catch {
@@ -169,7 +172,7 @@ async function exportCsv(what: 'principals' | 'paths') {
   }
 }
 const support = computed(() =>
-  credential.value ? 'calendar' : vault.value ? 'kind' : slug.value === 'risk-anatomy' ? 'direct' : 'risk',
+  credential.value ? 'calendar' : accessReport.value ? 'kind' : slug.value === 'risk-anatomy' ? 'direct' : 'risk',
 )
 </script>
 <template>
@@ -218,7 +221,7 @@ const support = computed(() =>
           <span v-if="notice" class="mr-2 text-xs text-slate-400" role="status">{{ notice }}</span>
           <AppButton variant="secondary" @click="share">Copy link</AppButton>
           <AppButton variant="secondary" @click="expand(root)">Presentation</AppButton>
-          <template v-if="vault"
+          <template v-if="accessReport"
             ><AppButton variant="secondary" :disabled="!!exporting" @click="exportCsv('principals')">{{
               exporting === 'principals' ? 'Exporting…' : 'Export CSV'
             }}</AppButton
@@ -229,7 +232,7 @@ const support = computed(() =>
           <AppButton :disabled="!data || !rows" @click="printReport">Export PDF</AppButton>
         </div>
       </header>
-      <ReportFilters :filters="filters" :data="data" :keys="filterKeys" @pick="pick" />
+      <ReportFilters :slug="slug" :filters="filters" :data="data" :keys="filterKeys" @pick="pick" />
       <p v-if="isError">Report unavailable. Check the graph connection and retry.</p>
       <p v-else-if="!data && item">Calculating report…</p>
       <template v-else-if="data">
@@ -255,7 +258,7 @@ const support = computed(() =>
                 {{
                   credential
                     ? 'Upcoming expirations'
-                    : vault
+                    : accessReport
                       ? 'Principals by strongest access and the scope it was granted at'
                       : slug === 'executive-overview'
                       ? 'Share of identities'
@@ -291,9 +294,9 @@ const support = computed(() =>
           </div>
           <div class="panel investigation">
             <h2>
-              {{ credential ? 'Expiring credentials' : vault ? 'Principals' : 'Ranked identities' }}
+              {{ credential ? 'Expiring credentials' : accessReport ? 'Principals' : 'Ranked identities' }}
               <span v-if="rows?.total !== undefined" class="text-sm font-normal text-slate-400"
-                >· {{ rows.total.toLocaleString() }}{{ vault ? ' · select a row to see its paths' : '' }}</span
+                >· {{ rows.total.toLocaleString() }}{{ accessReport ? ' · select a row to see its paths' : '' }}</span
               >
             </h2>
             <nav class="flex gap-3 my-3 items-center">
@@ -311,8 +314,9 @@ const support = computed(() =>
                 <div class="flex-1 min-w-0">
                   <DataGrid hide-toolbar :row-data="rows.items" :column-defs="columns" @row-click="openRow" />
                 </div>
-                <VaultPaths
-                  v-if="vault && chosen"
+                <AccessPaths
+                  v-if="accessReport && chosen"
+                  :slug="slug"
                   class="w-[420px] shrink-0"
                   :principal-key="chosen.key"
                   :name="chosen.name"
