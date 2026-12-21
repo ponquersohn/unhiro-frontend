@@ -16,8 +16,7 @@ import {
   color,
   labels,
   levels,
-  vaultLevels,
-  vaultReach,
+  access,
   type Report,
   type Selection,
 } from './model'
@@ -149,10 +148,11 @@ function option() {
       })),
     }
   }
-  if (mode === 'key-vault-access') {
+  if (access[mode]) {
+    const reaches = access[mode].reach
     // Strongest access at the top, widest grant on the left.
-    const rows = [...vaultLevels].reverse()
-    const data = vaultReach.flatMap((reach, i) =>
+    const rows = access[mode].levels.map((l) => l[0]).reverse()
+    const data = reaches.flatMap((reach, i) =>
       rows.flatMap((level, j) => {
         const pick = { reach, level },
           n = count(g, pick)
@@ -165,7 +165,7 @@ function option() {
     return {
       ...base,
       grid: { ...base.grid, left: mini ? 5 : 110 },
-      xAxis: axis(vaultReach, labels.reach),
+      xAxis: axis(reaches, labels.reach),
       yAxis: { ...axis(rows, labels.level), nameGap: 90 },
       series: [
         {
