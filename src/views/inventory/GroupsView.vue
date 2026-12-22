@@ -14,6 +14,7 @@
             <RiskBadge :level="a.risk_level" />
           </li>
         </Section>
+        <Attributes :items="detail.attributes" />
       </div>
     </template>
   </InventoryTable>
@@ -24,7 +25,7 @@ import type { ColDef } from 'ag-grid-community'
 import { groupsApi, type GroupSummary } from '@/lib/api'
 import InventoryTable from './InventoryTable.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'
-import { Field, Section } from './detail-parts'
+import { Attributes, Field, Section } from './detail-parts'
 
 const columnDefs: ColDef<GroupSummary>[] = [
   { headerName: 'Group', field: 'display_name', flex: 2, minWidth: 200 },

@@ -50,6 +50,7 @@
           <Field label="App ID" :value="detail.app_id" mono />
           <Field label="Object ID" :value="detail.object_id" mono />
         </dl>
+        <Attributes :items="detail.attributes" />
       </div>
     </template>
   </InventoryTable>
@@ -62,7 +63,7 @@ import { servicePrincipalsApi, type ServicePrincipalDetail, type ServicePrincipa
 import { entityHref } from '@/lib/entities'
 import InventoryTable from './InventoryTable.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'
-import { Field, Section } from './detail-parts'
+import { Attributes, Field, Section } from './detail-parts'
 
 const IDENTITY_RISK_HINT = 'Highest risk of the whole application, including its app registration'
 const TYPES: Record<string, string> = { ManagedIdentity: 'Managed identity', ServiceIdentity: 'Service identity', SocialIdp: 'Social identity provider' }

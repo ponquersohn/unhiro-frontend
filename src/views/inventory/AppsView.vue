@@ -35,6 +35,7 @@
             <span :class="['font-mono', c.is_expired ? 'text-red-400' : 'text-slate-400']">{{ c.credential_type }}</span>
           </li>
         </Section>
+        <Attributes :items="detail.attributes" />
       </div>
     </template>
   </InventoryTable>
@@ -47,7 +48,7 @@ import { appsApi, type AppRegistrationSummary, type PaginatedResponse } from '@/
 import { riskPillClass } from '@/lib/risk'
 import InventoryTable from './InventoryTable.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'
-import { Field, Section } from './detail-parts'
+import { Attributes, Field, Section } from './detail-parts'
 
 function fetchPage(params: { page: number; page_size: number; search?: string }): Promise<PaginatedResponse<AppRegistrationSummary>> {
   return appsApi.list(params)

@@ -37,6 +37,7 @@
             <RiskBadge :level="a.risk_level" />
           </li>
         </Section>
+        <Attributes :items="detail.attributes" />
       </div>
     </template>
   </InventoryTable>
@@ -49,7 +50,7 @@ import { usersApi, type UserDetail, type UserSummary } from '@/lib/api'
 import InventoryTable from './InventoryTable.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'
 import LiveActions from '@/components/user/LiveActions.vue'
-import { Field, Section } from './detail-parts'
+import { Attributes, Field, Section } from './detail-parts'
 
 const day = (value?: string | null) => (value ? new Date(value).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '')
 const access = (d: UserDetail) => [
