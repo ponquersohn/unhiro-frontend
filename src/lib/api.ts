@@ -932,7 +932,14 @@ export interface ServicePrincipalSummary {
   azure_access_count?: number
 }
 
+/** An additional Entra attribute, named as Graph names it. */
+export interface EntraAttribute {
+  name: string
+  value: unknown
+}
+
 export interface AppRegistrationDetail extends AppRegistrationSummary {
+  attributes?: EntraAttribute[]
   created_datetime?: string | null
   publisher_domain?: string | null
   sign_in_audience?: string | null
@@ -946,6 +953,7 @@ export interface AppRegistrationDetail extends AppRegistrationSummary {
 }
 
 export interface ServicePrincipalDetail extends ServicePrincipalSummary {
+  attributes?: EntraAttribute[]
   created_at?: string | null
   updated_at?: string | null
   last_seen_at?: string | null
@@ -983,6 +991,7 @@ export interface UserSummary {
 }
 
 export interface UserDetail extends UserSummary {
+  attributes?: EntraAttribute[]
   data_blast_radius_reasons?: string[] | null
   data_blast_radius_evaluated_at?: string | null
   group_count?: number
@@ -1007,6 +1016,7 @@ export interface GroupSummary {
 }
 
 export interface GroupDetail extends GroupSummary {
+  attributes?: EntraAttribute[]
   mail_enabled?: boolean | null
   security_enabled?: boolean | null
   created_at?: string | null

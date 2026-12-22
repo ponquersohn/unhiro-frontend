@@ -36,3 +36,34 @@ export const Section = defineComponent({
       ])
   },
 })
+
+const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d/
+const attributeText = (value: unknown): string =>
+  typeof value === 'string' && DATE.test(value)
+    ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : Array.isArray(value)
+      ? value.map(attributeText).join(' · ')
+      : typeof value === 'boolean'
+        ? (value ? 'Yes' : 'No')
+        : String(value)
+
+// Additional Entra attributes, labelled with their Graph names.
+export const Attributes = defineComponent({
+  name: 'DetailAttributes',
+  props: { items: { type: Array as PropType<{ name: string; value: unknown }[] | undefined>, default: undefined } },
+  setup(props) {
+    return () => {
+      if (!props.items?.length) return null
+      return h('section', {}, [
+        h('h4', { class: 'text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2' }, `Attributes (${props.items.length})`),
+        h('dl', { class: 'space-y-1.5' }, props.items.map((item) => {
+          const text = attributeText(item.value)
+          return h('div', { key: item.name, class: 'flex items-baseline justify-between gap-3' }, [
+            h('dt', { class: 'text-slate-500 truncate min-w-0', title: item.name }, item.name),
+            h('dd', { class: 'truncate text-right text-slate-300 max-w-[60%]', title: text }, text),
+          ])
+        })),
+      ])
+    }
+  },
+})
