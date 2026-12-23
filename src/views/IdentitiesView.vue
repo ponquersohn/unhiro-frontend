@@ -64,6 +64,7 @@
           :selected-row-id="selectedId"
           :search="search"
           :server-side-controls="true"
+          url-state
           :floating-filters="showColumnFilters"
           export-name="identities"
           :export-page-size="500"
@@ -156,7 +157,8 @@ import { computed, ref, watch, h, defineComponent, type PropType } from 'vue'
 import { entityHref } from '@/lib/entities'
 import { personaPortalUrl } from '@/lib/azure-portal'
 import { identityEnricher } from '@/lib/export-enrich'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { urlSearch, urlFilter } from '@/lib/grid-url'
 import {
   RefreshCwIcon,
   XIcon,
@@ -186,7 +188,8 @@ import IdentityDetailContent from '@/components/identity/IdentityDetailContent.v
 import { exploreLocation } from '@/lib/entities'
 
 const router = useRouter()
-const showColumnFilters = ref(false)
+const route = useRoute()
+const showColumnFilters = ref(!!urlFilter(route.query))
 const hasColumnFilters = ref(false)
 const tableError = ref('')
 
@@ -206,9 +209,34 @@ const KIND_OPTIONS: { value: IdentityKind; label: string }[] = [
   { value: 'person', label: 'Person' },
 ]
 const ALL_KINDS = KIND_OPTIONS.map((k) => k.value)
-const selectedKinds = ref<string[]>([...ALL_KINDS])
-const selectedRiskLevels = ref<string[]>([])
-const search = ref('')
+// The rail is kept in the address bar (?kinds=, ?levels=; the table's own
+// search, filters and sort are kept by DataGrid), so a filtered list can be shared.
+const listFrom = (value: unknown, allowed: readonly string[]) =>
+  typeof value === 'string' ? value.split(',').filter((v) => allowed.includes(v)) : []
+const kindsFromUrl = () => {
+  const kinds = listFrom(route.query.kinds, ALL_KINDS)
+  return kinds.length ? kinds : [...ALL_KINDS]
+}
+const selectedKinds = ref<string[]>(kindsFromUrl())
+const selectedRiskLevels = ref<string[]>(listFrom(route.query.levels, riskLevels))
+const search = ref(urlSearch(route.query))
+const railQuery = () => ({
+  kinds: selectedKinds.value.length && selectedKinds.value.length < ALL_KINDS.length ? selectedKinds.value.join(',') : undefined,
+  levels: selectedRiskLevels.value.length ? selectedRiskLevels.value.join(',') : undefined,
+})
+watch([selectedKinds, selectedRiskLevels], () => {
+  const next = railQuery()
+  if ((route.query.kinds || undefined) !== next.kinds || (route.query.levels || undefined) !== next.levels) {
+    void router.replace({ query: { ...route.query, ...next } })
+  }
+}, { deep: true })
+// A link to this page with another rail (e.g. the menu entry) is applied.
+watch(() => [route.query.kinds, route.query.levels], () => {
+  const next = railQuery()
+  if ((route.query.kinds || undefined) === next.kinds && (route.query.levels || undefined) === next.levels) return
+  selectedKinds.value = kindsFromUrl()
+  selectedRiskLevels.value = listFrom(route.query.levels, riskLevels)
+})
 
 // Debounced left-rail filter state — only this triggers a datasource swap.
 // The AG Grid column sort/filter ride along separately via getRows params (see
@@ -216,7 +244,7 @@ const search = ref('')
 const debouncedFilters = ref({
   kinds: selectedKinds.value as string[],
   risk_levels: selectedRiskLevels.value as string[],
-  search: '',
+  search: search.value.trim().toLowerCase(),
 })
 let debounceHandle: ReturnType<typeof setTimeout> | null = null
 function scheduleFilterUpdate() {

@@ -12,6 +12,7 @@ import Flow from '@/components/reports/Flow.vue'
 import AccessPaths from '@/components/reports/AccessPaths.vue'
 import { access, catalog, labels, type Selection, type Report } from '@/components/reports/model'
 import { http } from '@/lib/api'
+import { urlSearch } from '@/lib/grid-url'
 const route = useRoute(),
   router = useRouter()
 const slug = computed(() => String(route.params.slug || ''))
@@ -46,6 +47,7 @@ function pick(change: Selection) {
     if (!query[k]) delete query[k]
   })
   if (slug.value === 'identity-landscape') query.dims = dims.value.join(',')
+  if (term.value) query.q = term.value
   router.push({ query })
 }
 function dimension(i: number, k: string) {
@@ -53,7 +55,7 @@ function dimension(i: number, k: string) {
     old = d.indexOf(k)
   if (old >= 0) d[old] = d[i]
   d[i] = k
-  router.push({ query: { ...filters.value, dims: d.join(',') } })
+  router.push({ query: { ...filters.value, dims: d.join(','), q: term.value || undefined } })
 }
 const { data: gallery, isError: galleryError } = useQuery({
   queryKey: ['reports'],
@@ -66,11 +68,17 @@ const { data, isError } = useQuery({
   queryFn: async ({ signal }) =>
     (await http.get<Report>('/reports/' + slug.value, { params: filters.value, signal })).data,
 })
-const search = ref(''),
+// The row search is kept in the address bar (?q=) with the filters, so the link shares it.
+const search = ref(urlSearch(route.query)),
   term = refDebounced(search, 350),
   page = ref(1)
 watch([slug, filters, term], () => (page.value = 1))
-watch(slug, () => (search.value = ''))
+watch(term, (q) => {
+  if (q !== urlSearch(route.query)) void router.replace({ query: { ...route.query, q: q || undefined } })
+})
+watch(() => route.query.q, () => {
+  if (urlSearch(route.query) !== term.value) search.value = urlSearch(route.query)
+})
 const { data: rows, isError: rowError } = useQuery({
   queryKey: ['reportRows', slug, filters, term, page],
   enabled: computed(() => !!item.value),
@@ -126,6 +134,7 @@ async function share() {
           query: {
             ...filters.value,
             ...(slug.value === 'identity-landscape' ? { dims: dims.value.join(',') } : {}),
+            ...(search.value.trim() ? { q: search.value.trim() } : {}),
           },
         }).href,
     )
