@@ -43,6 +43,7 @@ const tabs = [
   { to: '/settings/tasks', label: 'Tasks' },
   { to: '/settings/workers', label: 'Workers' },
   { to: '/settings/risk-rules', label: 'Risk Rules' },
+  { to: '/settings/tags', label: 'Tags' },
 ]
 const descriptions: Record<string, string> = {
   '/settings/access': 'Users, roles, capabilities, and audit history',
@@ -51,6 +52,7 @@ const descriptions: Record<string, string> = {
   '/settings/tasks': 'Schedules, runs and logs',
   '/settings/workers': 'Processes that run the tasks',
   '/settings/risk-rules': 'Rules that score observed access and exposure',
+  '/settings/tags': 'Labels on inventory objects, set by hand or by rules',
 }
 const pageTitle = computed(() => tabs.find(tab => isActive(tab.to))?.label ?? 'Settings')
 const pageDescription = computed(() => descriptions[route.path] ?? 'Workspace configuration')

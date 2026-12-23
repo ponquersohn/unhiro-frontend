@@ -845,6 +845,7 @@ export interface DelegatedGrantSummary {
 }
 
 export interface AppRegistrationSummary {
+  unhiro_tags?: string[]
   direct_risk_level?: string | null
   inherited_risk_level?: string | null
   exposure_risk_level?: string | null
@@ -913,6 +914,7 @@ export interface CredentialRef {
 }
 
 export interface ServicePrincipalSummary {
+  unhiro_tags?: string[]
   direct_risk_level?: string | null
   inherited_risk_level?: string | null
   exposure_risk_level?: string | null
@@ -970,6 +972,7 @@ export interface ServicePrincipalDetail extends ServicePrincipalSummary {
 }
 
 export interface UserSummary {
+  unhiro_tags?: string[]
   direct_risk_level?: string | null
   inherited_risk_level?: string | null
   exposure_risk_level?: string | null
@@ -1004,6 +1007,7 @@ export interface UserDetail extends UserSummary {
 }
 
 export interface GroupSummary {
+  unhiro_tags?: string[]
   direct_risk_level?: string | null
   inherited_risk_level?: string | null
   exposure_risk_level?: string | null
@@ -1176,4 +1180,47 @@ export const graphApi = {
     http.get<GroupPage>('/graph/group', {
       params: { anchor: group.anchor, relation: group.relation, outgoing: group.outgoing, kind: group.kind, key: group.key ?? undefined, ...params },
     }).then((r) => r.data),
+}
+
+// ── Tags ─────────────────────────────────────────────────────────────────────
+
+export type TagKind = 'users' | 'groups' | 'service-principals' | 'apps' | 'azure' | 'directory' | 'personas'
+export interface TagCondition { attribute: string; operator: string; value?: unknown }
+export interface TagRule {
+  id: string
+  name: string
+  display_name: string
+  description: string | null
+  entity_kind: TagKind
+  condition_type: 'match' | 'cypher'
+  conditions: TagCondition[]
+  condition_query: string | null
+  tag_template: string
+  enabled: boolean
+  builtin: boolean
+  customized_fields: string[]
+  updated_at: string | null
+}
+export type TagRuleInput = Pick<TagRule, 'display_name' | 'description' | 'entity_kind' | 'condition_type' | 'conditions' | 'condition_query' | 'tag_template' | 'enabled'>
+export interface TagSource { type: 'manual' | 'rule'; rule?: string; display_name?: string }
+export interface EntityTag { tag: string; sources: TagSource[] }
+export interface TagCount { tag: string; kind: TagKind; count: number }
+export interface TagPreview { entities: number; distinct_tags: number; tags: { tag: string; count: number }[]; sample: { platform_id: number | null; entity_id: string; tags: string[] }[] }
+export interface TagCatalog { kinds: { kind: TagKind; name: string; label: string; id_field: string }[]; operators: { operator: string; name: string }[] }
+
+export const tagsApi = {
+  list: () => http.get<{ items: TagCount[] }>('/tags').then((r) => r.data.items),
+  catalog: () => http.get<TagCatalog>('/tags/catalog').then((r) => r.data),
+  attributes: (kind: TagKind) => http.get<{ items: string[] }>('/tags/attributes', { params: { kind } }).then((r) => r.data.items),
+  rules: () => http.get<{ items: TagRule[] }>('/tags/rules').then((r) => r.data.items),
+  create: (data: TagRuleInput) => http.post<TagRule>('/tags/rules', data).then((r) => r.data),
+  update: (id: string, data: Partial<TagRuleInput>) => http.put<TagRule>(`/tags/rules/${id}`, data).then((r) => r.data),
+  restore: (id: string) => http.post<TagRule>(`/tags/rules/${id}/restore`).then((r) => r.data),
+  remove: (id: string) => http.delete(`/tags/rules/${id}`),
+  preview: (data: TagRuleInput) => http.post<TagPreview>('/tags/rules/preview', data).then((r) => r.data),
+  apply: () => http.post('/tags/apply'),
+  entity: (kind: TagKind, id: string, platform_id?: number | null) =>
+    http.get<{ items: EntityTag[] }>('/tags/entity', { params: { kind, id, platform_id: platform_id ?? undefined } }).then((r) => r.data.items),
+  change: (kind: TagKind, id: string, platform_id: number | null | undefined, change: { add?: string[]; remove?: string[] }) =>
+    http.post<{ items: EntityTag[] }>('/tags/entity', { kind, id, platform_id: platform_id ?? null, ...change }).then((r) => r.data.items),
 }
