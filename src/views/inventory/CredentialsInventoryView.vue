@@ -19,14 +19,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, h, defineComponent, type PropType } from 'vue'
+import { h, defineComponent, type PropType } from 'vue'
+import { useQueryParam } from '@/lib/grid-url'
 import type { ColDef } from 'ag-grid-community'
 import { entraCredentialsApi, type CredentialRef, type PaginatedResponse } from '@/lib/api'
 import { expiryLabel, expiryClass } from '@/lib/expiry'
 import InventoryTable from './InventoryTable.vue'
 import { Field } from './detail-parts'
 
-const expirationFilter = ref<'all' | 'active' | 'expiring_soon' | 'expired'>('all')
+const expirationFilter = useQueryParam('expiration', 'all', ['all', 'active', 'expiring_soon', 'expired'] as const)
 
 function fetchPage(params: { page: number; page_size: number; search?: string; expiration_status?: string }): Promise<PaginatedResponse<CredentialRef>> {
   return entraCredentialsApi.list(params as Parameters<typeof entraCredentialsApi.list>[0])

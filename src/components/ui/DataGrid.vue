@@ -14,6 +14,9 @@
       </div>
       <div v-if="rowCountText" class="text-xs text-slate-400 font-mono whitespace-nowrap">{{ rowCountText }}</div>
       <slot name="toolbar" />
+      <button v-if="urlState" type="button" class="toolbar-action shrink-0" title="Copy a link to this table with its search, filters and sort" @click="copyLink">
+        <LinkIcon class="w-3.5 h-3.5" />{{ copied ? 'Copied' : 'Copy link' }}
+      </button>
       <details v-if="optionalColumns.length" class="relative text-xs shrink-0">
         <summary class="cursor-pointer text-slate-300 hover:text-slate-100">More columns</summary>
         <div class="absolute right-0 mt-2 z-30 w-52 rounded-lg p-2 border border-slate-700 bg-surface-50 shadow-xl">
@@ -57,11 +60,13 @@
         :max-blocks-in-cache="maxBlocksInCache"
         :infinite-initial-row-count="1"
         :pagination="false"
+        :initial-state="initialState"
         @grid-ready="onGridReady"
+        @sort-changed="writeUrl"
         @row-clicked="onRowClicked"
         @row-double-clicked="onRowDoubleClicked"
         @selection-changed="onSelectionChanged"
-        @filter-changed="emit('filterChanged', eFilterActive($event.api))"
+        @filter-changed="onFilterChanged"
       />
       <!-- Client-side mode (default) -->
       <AgGridVue
@@ -81,11 +86,13 @@
         :get-row-id="getRowId"
         :loading="loading"
         :overlay-no-rows-template="emptyMessage"
+        :initial-state="initialState"
         @grid-ready="onGridReady"
+        @sort-changed="writeUrl"
         @row-clicked="onRowClicked"
         @row-double-clicked="onRowDoubleClicked"
         @selection-changed="onSelectionChanged"
-        @filter-changed="emit('filterChanged', eFilterActive($event.api))"
+        @filter-changed="onFilterChanged"
       />
       <div v-if="errorMessage" class="absolute inset-0 z-10 flex items-center justify-center bg-surface/90 p-6" role="alert">
         <div class="empty-state max-w-sm w-full">
@@ -99,6 +106,7 @@
 
 <script setup lang="ts" generic="TRow extends Record<string, any>">
 import { computed, ref, watch, useSlots, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { AgGridVue } from 'ag-grid-vue3'
 import {
   ModuleRegistry,
@@ -115,8 +123,12 @@ import {
   type IDatasource,
   type IGetRowsParams,
   type SortModelItem,
+  type GridState,
+  type FilterChangedEvent,
 } from 'ag-grid-community'
-import { SearchIcon } from 'lucide-vue-next'
+import { SearchIcon, LinkIcon } from 'lucide-vue-next'
+import { urlSearch, urlFilter, urlSort, sortText, filterText } from '@/lib/grid-url'
+import { copyText } from '@/lib/clipboard'
 import ExportMenu from './ExportMenu.vue'
 import { getPath, enrichRows, MAX_EXPORT_ROWS, type ExportColumn, type ExportColumnChoice, type ExportData, type ExportEnricher, type ExportSource } from '@/lib/export'
 
@@ -164,6 +176,10 @@ const props = withDefaults(
     exportJson?: (row: TRow) => unknown
     // Optional "Include connected items" export: per-row detail fetch + extra columns.
     exportEnrich?: ExportEnricher<TRow>
+    // Keep search (?q=), column filters (?filter=) and sort (?sort=) in the
+    // address bar, so the filtered table can be shared as a link. Infinite mode:
+    // the parent owns the search and starts it from urlSearch(route.query).
+    urlState?: boolean
   }>(),
   {
     pagination: true,
@@ -187,6 +203,7 @@ const props = withDefaults(
     exportTotal: undefined,
     exportJson: undefined,
     exportEnrich: undefined,
+    urlState: false,
   },
 )
 
@@ -202,7 +219,8 @@ const emit = defineEmits<{
 
 const slots = useSlots()
 const hasToolbarSlot = computed(() => !!slots.toolbar)
-const quickFilter = ref('')
+const route = useRoute(), router = useRouter()
+const quickFilter = ref(props.urlState && !props.datasource ? urlSearch(route.query) : '')
 const gridApi = ref<GridApi<TRow> | null>(null)
 
 const optionalColumns = computed(() => props.columnDefs.filter((column) => column.hide && column.field))
@@ -271,7 +289,92 @@ const rowCountText = computed(() => {
 function onGridReady(e: GridReadyEvent<TRow>) {
   gridApi.value = e.api
   emit('ready', e.api)
+  if (props.urlState) emit('filterChanged', eFilterActive(e.api))
   applySelection()
+}
+
+function onFilterChanged(e: FilterChangedEvent<TRow>) {
+  emit('filterChanged', eFilterActive(e.api))
+  writeUrl()
+}
+
+// ── Address bar state ─────────────────────────────────────────────────────
+// Read once for the grid's initial state (applied before the first fetch);
+// later changes are written back with replace, so they add no history entries.
+// A link to the same page with other values (e.g. the menu entry) is applied.
+const initialState = (() => {
+  if (!props.urlState) return undefined
+  const state: GridState = {}
+  const filterModel = urlFilter(route.query)
+  const sortModel = urlSort(route.query)
+  if (filterModel) state.filter = { filterModel }
+  if (sortModel.length) state.sort = { sortModel }
+  return state
+})()
+
+function currentSort(api: GridApi<TRow>): SortModelItem[] {
+  return api.getColumnState().filter((c) => c.sort).map((c) => ({ colId: c.colId, sort: c.sort as 'asc' | 'desc' }))
+}
+
+function gridState() {
+  const api = gridApi.value
+  return {
+    q: searchValue.value.trim(),
+    filter: api ? filterText(api.getFilterModel()) : filterText(urlFilter(route.query)),
+    sort: api ? sortText(currentSort(api)) : sortText(urlSort(route.query)),
+  }
+}
+
+const routeState = () => ({ q: urlSearch(route.query), filter: filterText(urlFilter(route.query)), sort: sortText(urlSort(route.query)) })
+const same = (a: { q: string; filter: string; sort: string }, b: typeof a) => a.q === b.q && a.filter === b.filter && a.sort === b.sort
+// What this grid last put in the address bar: seeing it come back is not a new link.
+let written = routeState()
+
+function writeUrl() {
+  if (!props.urlState) return
+  const state = gridState()
+  if (same(state, routeState())) return
+  written = state
+  void router.replace({ query: { ...route.query, q: state.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined } })
+}
+
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(searchValue, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(writeUrl, 400)
+})
+
+watch(
+  () => [route.query.q, route.query.filter, route.query.sort],
+  () => {
+    const api = gridApi.value
+    if (!props.urlState || !api || same(routeState(), written)) return
+    written = routeState()
+    const q = urlSearch(route.query)
+    if (q !== searchValue.value.trim()) {
+      clearTimeout(searchTimer)
+      if (props.datasource) emit('update:search', q)
+      else quickFilter.value = q
+    }
+    const filterModel = urlFilter(route.query)
+    if (filterText(filterModel) !== filterText(api.getFilterModel())) api.setFilterModel(filterModel)
+    const sortModel = urlSort(route.query)
+    if (sortText(sortModel) !== sortText(currentSort(api))) {
+      api.applyColumnState({ state: sortModel.map((s) => ({ colId: s.colId, sort: s.sort })), defaultState: { sort: null } })
+    }
+  },
+)
+
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+async function copyLink() {
+  clearTimeout(searchTimer)
+  writeUrl()
+  const state = gridState()
+  const target = router.resolve({ query: { ...route.query, q: state.q || undefined, filter: state.filter || undefined, sort: state.sort || undefined } })
+  copied.value = await copyText(new URL(target.href, window.location.origin).href)
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copied.value = false), 1800)
 }
 
 let rowClickTimer: ReturnType<typeof setTimeout> | undefined
@@ -291,7 +394,11 @@ function onRowDoubleClicked(e: RowDoubleClickedEvent<TRow>) {
   if (e.data && !isInteractiveTarget(e.event)) emit('rowDoubleClick', e.data)
 }
 
-onBeforeUnmount(() => clearTimeout(rowClickTimer))
+onBeforeUnmount(() => {
+  clearTimeout(rowClickTimer)
+  clearTimeout(searchTimer)
+  clearTimeout(copiedTimer)
+})
 
 function onSelectionChanged(e: SelectionChangedEvent<TRow>) {
   emit('selectionChanged', e.api.getSelectedRows() as TRow[])

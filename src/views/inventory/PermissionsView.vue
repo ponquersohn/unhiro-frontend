@@ -23,7 +23,8 @@
 </template>
 
 <script setup lang="ts">
-import { h, ref, defineComponent, type PropType } from 'vue'
+import { h, computed, defineComponent, type PropType } from 'vue'
+import { useQueryParam } from '@/lib/grid-url'
 import { entityHref } from '@/lib/entities'
 import type { ColDef } from 'ag-grid-community'
 import { permissionsApi, type PermissionRef } from '@/lib/api'
@@ -63,5 +64,6 @@ const columnDefs: ColDef<PermissionRef>[] = [
   { headerName: 'Apps', field: 'app_count', width: 90, cellClass: 'font-mono text-slate-400' },
 ]
 
-const unclassifiedOnly = ref(false)
+const unclassified = useQueryParam('unclassified', '', ['1'])
+const unclassifiedOnly = computed({ get: () => unclassified.value === '1', set: (on: boolean) => (unclassified.value = on ? '1' : '') })
 </script>

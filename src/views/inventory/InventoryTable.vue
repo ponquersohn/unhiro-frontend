@@ -4,6 +4,7 @@
       <DataGrid
         :column-defs="filterableColumns"
         server-side-controls
+        url-state
         :floating-filters="showColumnFilters"
         :datasource="datasource"
         :loading="loading"
@@ -72,13 +73,14 @@
 
 <script setup lang="ts" generic="TRow extends Record<string, any>">
 import { ref, computed, watch, h, defineComponent, onBeforeUnmount, type PropType } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { XIcon, CloudIcon } from 'lucide-vue-next'
 import type { ColDef, IDatasource, IGetRowsParams, GridApi } from 'ag-grid-community'
 import type { PaginatedResponse } from '@/lib/api'
 import { entityHref, entityKinds, type EntityKind, type EntityRef } from '@/lib/entities'
 import { azurePortalUrl } from '@/lib/azure-portal'
 import { inventoryEnrichers } from '@/lib/export-enrich'
+import { urlSearch, urlFilter } from '@/lib/grid-url'
 import { useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 import DataGrid from '@/components/ui/DataGrid.vue'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
@@ -183,10 +185,12 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
 })
 
 watch(source, () => close())
-const search = ref('')
-const showColumnFilters = ref(false)
+// Started from the link (?q=, ?filter=), so a shared table opens as it was.
+const route = useRoute()
+const search = ref(urlSearch(route.query))
+const showColumnFilters = ref(!!urlFilter(route.query))
 const hasColumnFilters = ref(false)
-const debouncedSearch = ref('')
+const debouncedSearch = ref(search.value.trim())
 const loading = ref(false)
 const tableError = ref('')
 const total = ref(0)

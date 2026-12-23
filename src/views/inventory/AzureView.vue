@@ -159,6 +159,7 @@ import DataGrid from '@/components/ui/DataGrid.vue'
 import { azureRequest } from '@/lib/azure-api'
 import type { ColDef } from 'ag-grid-community'
 import InventoryTable from './InventoryTable.vue'
+import { withoutGridState } from '@/lib/grid-url'
 import AccessEntries from './AccessEntries.vue'
 import AzureOverview from './AzureOverview.vue'
 const api = (path: string) => azureRequest(source.value, path)
@@ -317,7 +318,7 @@ function resetPage(parent = '') {
   load()
 }
 function children(n: any) {
-  router.push({ query: { ...route.query, section: section.value === 'subscriptions' ? 'resource-groups' : 'resources', parent: n.arm_id } })
+  router.push({ query: { ...withoutGridState(route.query), section: section.value === 'subscriptions' ? 'resource-groups' : 'resources', parent: n.arm_id } })
 }
 function changePage(delta: number) {
   page.value += delta
