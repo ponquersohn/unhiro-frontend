@@ -51,6 +51,7 @@
           <InventoryTable
             :key="gridKey"
             :row-entity="(row) => ({ kind: 'azure', id: row.uid, platform_id: source, name: row.name, properties: row })"
+            tagged
             :column-defs="columns"
             :row-id="(row) => row.uid"
             :export-name="'Azure ' + label(section)"

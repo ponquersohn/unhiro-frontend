@@ -46,7 +46,10 @@
         <div class="flex-1 overflow-y-auto px-4 py-4">
           <AppSpinner v-if="detailLoading" />
           <div v-else-if="detailError" class="empty-state">Could not load preview. <button class="toolbar-action mt-3" @click="retryDetail">Retry</button></div>
-          <slot v-else name="detail" :row="selected" :detail="detail" />
+          <template v-else>
+            <EntityTags v-if="tagTarget" :key="`${tagTarget.kind}:${tagTarget.platformId}:${tagTarget.id}`" class="mb-5" :kind="tagTarget.kind" :id="tagTarget.id" :platform-id="tagTarget.platformId" @changed="onTagsChanged" />
+            <slot name="detail" :row="selected" :detail="detail" />
+          </template>
         </div>
         <div v-if="selectedHref" class="px-4 py-3 border-t border-slate-700/60 flex items-center gap-2">
           <RouterLink :to="selectedHref" class="flex-1 toolbar-action justify-center">
@@ -79,6 +82,8 @@ import { inventoryEnrichers } from '@/lib/export-enrich'
 import { useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 import DataGrid from '@/components/ui/DataGrid.vue'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
+import EntityTags from '@/components/tags/EntityTags.vue'
+import { TagsCell, isTagKind } from '@/components/tags/tags'
 
 // `detail` is intentionally `any` — each view fetches its own typed detail and
 // reads known fields off it in the slot.
@@ -94,6 +99,8 @@ const props = defineProps<{
   searchPlaceholder?: string
   detailTitle?: (row: TRow) => string
   filters?: Record<string, unknown>
+  /** Show the Tags column for rows of a kind not given by `entityKind` (Azure). */
+  tagged?: boolean
 }>()
 const router = useRouter()
 
@@ -118,6 +125,19 @@ const sourceColumn: ColDef<TRow> = {
   filter: false,
   cellClass: 'text-slate-400',
   valueFormatter: (p) => nameOf(p.value as number | null),
+}
+
+const tagsColumn: ColDef<TRow> = {
+  headerName: 'Tags',
+  field: 'unhiro_tags' as any,
+  width: 230,
+  sortable: false,
+  cellRenderer: TagsCell,
+  filter: 'agTextColumnFilter',
+  filterParams: { maxNumConditions: 1, debounceMs: 250, filterOptions: ['contains', 'equals', 'startsWith', 'blank', 'notBlank'] },
+  headerTooltip: 'Filter matches any one tag, e.g. equals audience:multi-tenant',
+  valueFormatter: (p) => ((p.value as string[] | undefined) ?? []).join(' '),
+  context: { exportDefault: true },
 }
 
 const filterableColumns = computed<ColDef<TRow>[]>(() => {
@@ -158,6 +178,7 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
     } as ColDef<TRow>
   })
   if (props.entityKind && props.entityKind !== 'permissions' && platforms.value.length > 1) columns.splice(1, 0, sourceColumn)
+  if (props.tagged || isTagKind(props.entityKind)) columns.splice(1, 0, tagsColumn)
   return columns
 })
 
@@ -256,6 +277,20 @@ function onRowClick(row: TRow) {
     .then((d) => { if (request === detailVersion) detail.value = d })
     .catch(() => { if (request === detailVersion) { detail.value = null; detailError.value = true } })
     .finally(() => { if (request === detailVersion) detailLoading.value = false })
+}
+const tagTarget = computed(() => {
+  const row = selected.value
+  if (!row) return null
+  const entity = refOf(row)
+  if (entity) return isTagKind(entity.kind) ? { kind: entity.kind, id: entity.id, platformId: entity.platform_id ?? null } : null
+  return isTagKind(props.entityKind) ? { kind: props.entityKind, id: props.rowId(row), platformId: (row.source_platform_id as number | null) ?? null } : null
+})
+// Show a change in the row at once; the grid's cache is refreshed on the next page load.
+function onTagsChanged(tags: string[]) {
+  const row = selected.value
+  if (!row) return
+  const node = gridApi.value?.getRowNode(props.rowId(row))
+  if (node?.data) node.setData({ ...node.data, unhiro_tags: tags })
 }
 function retryDetail() {
   if (selected.value) onRowClick(selected.value as TRow)

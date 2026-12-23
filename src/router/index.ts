@@ -102,6 +102,12 @@ const router = createRouter({
               meta: { title: 'Workers' },
             },
             {
+              path: 'tags',
+              name: 'settings-tags',
+              component: () => import('@/views/settings/TagsView.vue'),
+              meta: { title: 'Tags' },
+            },
+            {
               path: 'risk-rules',
               name: 'settings-risk-rules',
               component: () => import('@/views/settings/RiskRulesView.vue'),
