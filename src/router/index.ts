@@ -47,7 +47,8 @@ const router = createRouter({
           path: 'inventory',
           component: () => import('@/views/inventory/InventoryLayout.vue'),
           children: [
-            { path: '', redirect: '/inventory/azure' },
+            // InventoryLayout opens the first platform type with data.
+            { path: '', component: { render: () => null } },
             { path: 'azure', component: () => import('@/views/inventory/AzureView.vue'), meta: { title: 'Microsoft Azure' } },
             { path: 'directory', component: () => import('@/views/inventory/DirectoryView.vue'), meta: { title: 'Active Directory' } },
             { path: 'entra', name: 'inventory-entra', component: () => import('@/views/inventory/EntraOverview.vue'), meta: { title: 'Microsoft Entra ID' } },

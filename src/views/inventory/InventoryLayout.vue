@@ -25,7 +25,7 @@
 
     <nav aria-label="Inventory platform" class="flex gap-1 self-start rounded-lg bg-surface-50 p-1 text-sm">
       <RouterLink
-        v-for="group in groups"
+        v-for="group in shownGroups"
         :key="group.to"
         :to="group.to"
         class="px-3 py-1.5 rounded-md font-medium"
@@ -38,6 +38,14 @@
         {{ group.label }}
       </RouterLink>
     </nav>
+    <div v-if="emptyState" class="flex-1 min-h-0 grid place-items-center">
+      <div class="empty-state max-w-md">
+        <p class="text-slate-200 font-medium">{{ emptyState.title }}</p>
+        <p class="mt-2">{{ emptyState.text }}</p>
+        <RouterLink v-if="emptyState.to" :to="emptyState.to" class="toolbar-action mt-4">{{ emptyState.action }}</RouterLink>
+      </div>
+    </div>
+    <template v-else>
     <div class="flex gap-1 border-b border-slate-700/60 shrink-0 overflow-x-auto">
       <RouterLink
         v-for="tab in visibleTabs"
@@ -60,16 +68,20 @@
     <div class="flex-1 min-h-0">
       <RouterView />
     </div>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { computed } from 'vue'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import { computed, watchEffect } from 'vue'
+import type { Platform } from '@/lib/api'
+import { can } from '@/composables/useAccess'
 import { azureSections, directorySections, useAzureSection, useAzureSource, useDirectorySection, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 
 const route = useRoute()
-const { platforms, directoryPlatforms } = useInventoryPlatforms()
+const router = useRouter()
+const { platforms, directoryPlatforms, isLoading } = useInventoryPlatforms()
 const { azurePlatforms, current } = useAzureSource()
 const azure = computed(() => isActive('/inventory/azure'))
 const directory = computed(() => isActive('/inventory/directory'))
@@ -89,6 +101,41 @@ const groups = [
   { to: '/inventory/entra', label: 'Microsoft Entra ID' },
   { to: '/inventory/directory', label: 'Windows Active Directory' },
 ]
+
+// Only platform types that are connected get a tab; the page for one that is not,
+// or that has not finished a collection yet, explains that instead of empty tables.
+const connected = (to: string): Platform[] =>
+  to === '/inventory/azure' ? azurePlatforms.value : to === '/inventory/directory' ? directoryPlatforms.value : platforms.value
+const collected = (to: string) => connected(to).some((p) => p.last_success_at)
+const shownGroups = computed(() => (isLoading.value ? groups : groups.filter((g) => connected(g.to).length)))
+const settingsLink = computed(() => (can('platforms.manage') ? { to: '/settings/platforms', action: 'Connect a platform' } : { to: '', action: '' }))
+const emptyState = computed(() => {
+  if (isLoading.value || route.path === '/inventory') {
+    if (isLoading.value || shownGroups.value.length) return null
+    return { title: 'No platforms connected yet', ...settingsLink.value,
+      text: can('platforms.manage') ? 'Connect Microsoft Azure, Entra ID or Active Directory under Settings → Platforms; its objects appear here after the first collection.' : 'Ask an administrator to connect a platform. Its objects appear here after the first collection.' }
+  }
+  const group = groups.find((g) => g.to === currentGroup.value)!
+  const list = connected(group.to)
+  if (!list.length) {
+    return { title: `No ${group.label} platform connected yet`, ...settingsLink.value,
+      text: can('platforms.manage') ? 'Connect one under Settings → Platforms.' : 'Ask an administrator to connect one.' }
+  }
+  if (!collected(group.to)) {
+    const latest = list.find((p) => p.last_state)?.last_state
+    const state = latest === 'FAILURE' ? 'The last collection failed.' : latest === 'CANCELLED' ? 'The last collection was cancelled.' : latest ? 'A collection is running.' : 'No collection has run yet.'
+    return { title: 'Collection hasn\'t completed yet', text: `${state} Objects appear here once one completes.`,
+      to: can('platforms.view') ? `/settings/tasks?platform=${list[0].id}` : '', action: 'Open tasks' }
+  }
+  return null
+})
+
+// /inventory opens the first platform type with collected data, else the first connected one.
+watchEffect(() => {
+  if (route.path !== '/inventory' || isLoading.value) return
+  const target = groups.find((g) => collected(g.to)) ?? shownGroups.value[0]
+  if (target) void router.replace(target.to)
+})
 const tabs = [
   { to: '/inventory/entra', label: 'Overview' },
   { to: '/inventory/apps', label: 'App Registrations' },

@@ -29,6 +29,9 @@ export interface Platform {
   credential_assignment_mode: string
   created_at?: string
   updated_at?: string
+  /** /inventory/sources only: last successful collection and the latest run's state. */
+  last_success_at?: string | null
+  last_state?: string | null
 }
 
 export interface CatalogTask {
