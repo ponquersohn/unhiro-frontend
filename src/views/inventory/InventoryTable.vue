@@ -180,7 +180,7 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
     } as ColDef<TRow>
   })
   if (props.entityKind && props.entityKind !== 'permissions' && platforms.value.length > 1) columns.splice(1, 0, sourceColumn)
-  if (props.tagged || isTagKind(props.entityKind)) columns.splice(1, 0, tagsColumn)
+  if (props.tagged || isTagKind(props.entityKind)) columns.push(tagsColumn)
   return columns
 })
 
