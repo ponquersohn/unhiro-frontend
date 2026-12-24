@@ -8,8 +8,12 @@
     </div>
 
     <div v-if="schedulerIdle" class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="status">
-      <span class="mr-auto">{{ scheduler!.desired_running ? 'The scheduler is waiting for a free worker. Scheduled tasks start once it runs.' : 'The scheduler is stopped, so scheduled tasks do not start on their own.' }}</span>
+      <span class="mr-auto">{{ scheduler!.desired_running ? 'The scheduler is waiting for a worker to start. Scheduled tasks start once one is online.' : 'The scheduler is stopped, so scheduled tasks do not start on their own.' }}</span>
       <AppButton v-if="!scheduler!.desired_running && can('tasks.execute')" size="sm" :loading="busy === scheduler!.id" @click="act(scheduler!, 'start')">Start scheduler</AppButton>
+    </div>
+    <div v-if="stuck" class="flex flex-wrap items-center gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200" role="status">
+      <span class="mr-auto">{{ stuck }}</span>
+      <RouterLink :to="{ name: 'settings-workers' }" class="text-brand-400 hover:underline">Workers</RouterLink>
     </div>
     <p v-if="actionError" class="text-sm text-red-400" role="alert">{{ actionError }}</p>
 
@@ -84,7 +88,7 @@ import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useNow } from '@vueuse/core'
 import { HistoryIcon, PencilIcon, PlayIcon, SquareIcon } from 'lucide-vue-next'
-import { platformsApi, runsApi, tasksApi, type RunFilter, type Task } from '@/lib/api'
+import { platformsApi, runsApi, tasksApi, workersApi, type RunFilter, type Task } from '@/lib/api'
 import { apiError } from '@/lib/rules'
 import { describeSchedule, isActive, isScheduler, runDuration, schedulerRunning, useCatalog } from '@/lib/tasks'
 import { formatDate, formatRelative } from '@/lib/utils'
@@ -144,6 +148,23 @@ const filteredTask = computed(() => {
 const scheduler = computed(() => tasks.value?.items.find(isScheduler))
 const schedulerIdle = computed(() =>
   scheduler.value && tasks.value!.items.some((t) => t.enabled && t.schedule) && !(scheduler.value.desired_running && schedulerRunning(scheduler.value)))
+
+const { data: workers } = useQuery({
+  queryKey: ['workers'],
+  queryFn: () => workersApi.list({ page_size: 100 }),
+  refetchInterval: 5000,
+  enabled: can('workers.view'),
+})
+// Queued runs and nowhere to run them: say so, rather than leave them looking stuck.
+const stuck = computed(() => {
+  const queued = summary.value?.queued ?? 0
+  if (!queued || !workers.value) return ''
+  const online = workers.value.items.filter((w) => w.status === 'online')
+  const runs = queued === 1 ? '1 run is queued' : `${queued} runs are queued`
+  if (!online.length) return `${runs}, but no worker is online.`
+  if (online.every((w) => !w.free)) return `${runs} and every worker slot is busy. They start when a slot frees up.`
+  return ''
+})
 
 const kpis = computed(() => [
   { label: 'Running', value: summary.value!.running, state: 'STARTED' },
