@@ -13,7 +13,7 @@
         <thead><tr><th>Worker</th><th>Status</th><th>Slots</th><th>Running now</th><th>Parallel tasks</th><th>Queues</th><th>Runs finished</th><th>Up since</th></tr></thead>
         <tbody>
           <tr v-for="worker in data?.items" :key="worker.worker_id">
-            <td class="min-w-[200px]"><p class="font-mono text-xs text-slate-100">{{ worker.name ?? worker.hostname }}</p><p class="text-xs text-slate-500">{{ worker.hostname }} · process {{ worker.pid ?? '—' }}</p></td>
+            <td class="min-w-[200px]"><p class="font-mono text-xs text-slate-100">{{ worker.name ?? worker.hostname }}</p><p class="text-xs text-slate-500">{{ worker.hostname }} · process {{ worker.pid ?? '—' }}</p><p v-if="worker.worker_group" class="text-xs text-slate-500">Group {{ worker.worker_group }}</p></td>
             <td class="whitespace-nowrap"><AppBadge :variant="worker.status === 'online' ? 'success' : 'danger'">{{ worker.status === 'online' ? 'Online' : 'Offline' }}</AppBadge><p class="mt-1 text-xs text-slate-500">Seen {{ formatRelative(worker.last_heartbeat) }}</p></td>
             <td class="min-w-[130px]">
               <div class="flex gap-1" :aria-label="`${worker.free} of ${worker.concurrency} slots free`">
@@ -25,13 +25,13 @@
               <RouterLink v-for="run in worker.running" :key="run.id" :to="{ name: 'settings-tasks', query: { run: run.id } }" class="block text-xs text-brand-400 hover:underline">
                 {{ run.platform_name }} · {{ taskLabel(run.task_definition_name) }} <span class="text-slate-400 tabular-nums">{{ Math.round(run.progress ?? 0) }}%</span>
               </RouterLink>
-              <p v-if="worker.runs_scheduler" class="text-xs text-slate-300" title="The scheduler keeps one slot for as long as it runs.">Scheduler</p>
+              <p v-if="worker.runs_scheduler" class="text-xs text-slate-300" title="This worker starts the scheduled runs. The scheduler runs beside the slots and takes none.">Scheduler (no slot)</p>
               <p v-if="other(worker)" class="text-xs text-slate-300">{{ other(worker) === 1 ? 'Risk evaluation or other work' : `${other(worker)} × risk evaluation or other work` }}</p>
-              <span v-if="!worker.busy" class="text-xs text-slate-500">Nothing</span>
+              <span v-if="!worker.busy && !worker.runs_scheduler" class="text-xs text-slate-500">Nothing</span>
             </td>
             <td class="whitespace-nowrap">
               <form v-if="can('workers.manage') && worker.status === 'online' && worker.name" class="flex items-center gap-1.5" @submit.prevent="save(worker)">
-                <input v-model.number="wanted[worker.worker_id]" type="number" min="1" max="32" class="input-base !w-16 !py-1 tabular-nums" :aria-label="`Parallel tasks for ${worker.name}`" />
+                <input v-model.number="wanted[worker.worker_id]" type="number" min="1" max="32" class="input-base !w-16 !py-1 tabular-nums" :aria-label="`Parallel tasks for group ${worker.worker_group ?? 'default'}`" :title="`Applies to every worker in group ${worker.worker_group ?? 'default'}, including replacements`" />
                 <AppButton type="submit" size="sm" variant="secondary" :disabled="!changed(worker)" :loading="saving === worker.worker_id" @click="save(worker)">Set</AppButton>
               </form>
               <span v-else class="tabular-nums">{{ worker.concurrency }}</span>
@@ -50,8 +50,9 @@
     </div>
     <p v-if="saveError" class="text-xs text-red-400" role="alert">{{ saveError }}</p>
     <p class="text-xs text-slate-500">
-      Each slot runs one task. The scheduler keeps a slot for as long as it runs, and every pull is followed by a link run and a risk evaluation, which need a slot too.
-      A new number of parallel tasks applies within seconds and stays after a restart; when lowered, running tasks are never stopped.
+      Each slot runs one task. Every pull is followed by a link run and a risk evaluation, which need a slot too. The scheduler takes no slot.
+      A new number of parallel tasks applies within seconds to every worker in the same group (<code>UNHIRO_WORKER_GROUP</code>) and stays when a worker is restarted or replaced; when lowered, running tasks are never stopped.
+      Without it, a worker starts with <code>UNHIRO_WORKER_CONCURRENCY</code> slots, or one per CPU.
       More slots need more memory: two large pulls at once can need several gigabytes.
     </p>
     <p class="text-xs text-slate-500">A worker that shuts down leaves this list. One that stops responding shows as offline for a while, then it is removed and its unfinished runs are marked as failed.</p>
@@ -98,7 +99,7 @@ const changed = (w: Worker) => {
   const n = wanted[w.worker_id]
   return Number.isInteger(n) && n >= 1 && n <= 32 && n !== (w.wanted_concurrency ?? w.concurrency)
 }
-const other = (w: Worker) => Math.max(w.busy - w.running.length - (w.runs_scheduler ? 1 : 0), 0)
+const other = (w: Worker) => Math.max(w.busy - w.running.length, 0)
 
 const saving = ref<string | null>(null)
 const saveError = ref('')

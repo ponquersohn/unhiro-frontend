@@ -249,6 +249,8 @@ export interface Worker {
   hostname: string
   pid?: number | null
   queues: string[]
+  /** UNHIRO_WORKER_GROUP: the parallelism set on the Workers page applies to the whole group. */
+  worker_group?: string | null
   concurrency: number
   status: 'online' | 'offline' | 'draining'
   last_heartbeat: string
@@ -256,12 +258,12 @@ export interface Worker {
   total_tasks_failed: number
   registered_at: string
   running: { id: number; task_id: number; task_definition_name: string; platform_name: string; started_at?: string | null; progress?: number | null }[]
-  /** Slots running a task now, the scheduler and risk evaluations included. */
+  /** Slots running a task now, risk evaluations included. */
   busy: number
   free: number
-  /** The scheduler keeps one slot for as long as it runs. */
+  /** This worker starts the scheduled runs now; the scheduler runs beside the slots and takes none. */
   runs_scheduler: boolean
-  /** Parallelism set on the Workers page; the pool moves towards it within seconds. */
+  /** Parallelism set on the Workers page for the worker's group; the pool moves towards it within seconds. */
   wanted_concurrency?: number | null
 }
 
