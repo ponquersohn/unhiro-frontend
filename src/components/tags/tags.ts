@@ -48,3 +48,15 @@ export const TagsCell = defineComponent({
     }
   },
 })
+
+/** As the backend stores tags (tagging.normalize): `Env: Prod` → `env:prod`; '' when nothing usable is left. */
+export function normalizeTag(text: string): string {
+  const clean = text.trim().toLowerCase().replace(/[^a-z0-9._:/@-]+/g, '-')
+  const at = clean.indexOf(':')
+  const strip = (s: string) => s.replace(/^-+|-+$/g, '')
+  const key = strip(at < 0 ? clean : clean.slice(0, at))
+  const value = at < 0 ? '' : strip(clean.slice(at + 1))
+  if (!key || (at >= 0 && !value)) return ''
+  const tag = at < 0 ? key : `${key}:${value}`
+  return tag.length <= 100 ? tag : ''
+}
