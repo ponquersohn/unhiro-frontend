@@ -86,6 +86,8 @@ import DataGrid from '@/components/ui/DataGrid.vue'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
 import EntityTags from '@/components/tags/EntityTags.vue'
 import { TagsCell, isTagKind } from '@/components/tags/tags'
+import TagSetFilter from '@/components/tags/TagSetFilter.vue'
+import TagSetFloatingFilter from '@/components/tags/TagSetFloatingFilter.vue'
 
 // `detail` is intentionally `any` — each view fetches its own typed detail and
 // reads known fields off it in the slot.
@@ -135,9 +137,9 @@ const tagsColumn: ColDef<TRow> = {
   width: 230,
   sortable: false,
   cellRenderer: TagsCell,
-  filter: 'agTextColumnFilter',
-  filterParams: { maxNumConditions: 1, debounceMs: 250, filterOptions: ['contains', 'equals', 'startsWith', 'blank', 'notBlank'] },
-  headerTooltip: 'Filter matches any one tag, e.g. equals audience:multi-tenant',
+  filter: TagSetFilter,
+  floatingFilterComponent: TagSetFloatingFilter,
+  headerTooltip: 'Filter: has any, all or none of the tags you pick',
   valueFormatter: (p) => ((p.value as string[] | undefined) ?? []).join(' '),
   context: { exportDefault: true },
 }
@@ -180,7 +182,10 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
     } as ColDef<TRow>
   })
   if (props.entityKind && props.entityKind !== 'permissions' && platforms.value.length > 1) columns.splice(1, 0, sourceColumn)
-  if (props.tagged || isTagKind(props.entityKind)) columns.push(tagsColumn)
+  if (props.tagged || isTagKind(props.entityKind)) {
+    // Suggest the tags of this kind of object.
+    columns.push({ ...tagsColumn, filterParams: { kind: isTagKind(props.entityKind) ? props.entityKind : 'azure' } })
+  }
   return columns
 })
 
