@@ -33,20 +33,23 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { computed } from 'vue'
+import { can } from '@/composables/useAccess'
 
 const route = useRoute()
 
-const tabs = [
+const tabs = computed(() => [
   { to: '/settings/access', label: 'Access Control' },
   { to: '/settings/platforms', label: 'Platforms' },
+  ...(can('platforms.manage') ? [{ to: '/settings/ai-features', label: 'AI Features' }] : []),
   { to: '/settings/credentials', label: 'Credentials' },
   { to: '/settings/tasks', label: 'Tasks' },
   { to: '/settings/workers', label: 'Workers' },
   { to: '/settings/risk-rules', label: 'Risk Rules' },
   { to: '/settings/tags', label: 'Tags' },
-]
+])
 const descriptions: Record<string, string> = {
   '/settings/access': 'Users, roles, capabilities, and audit history',
+  '/settings/ai-features': 'Choose the model that powers AskAI',
   '/settings/platforms': 'Connected sources and collection configuration',
   '/settings/credentials': 'Authentication credentials for connected sources',
   '/settings/tasks': 'Schedules, runs and logs',
@@ -54,7 +57,7 @@ const descriptions: Record<string, string> = {
   '/settings/risk-rules': 'Rules that score observed access and exposure',
   '/settings/tags': 'Labels on inventory objects, set by hand or by rules',
 }
-const pageTitle = computed(() => tabs.find(tab => isActive(tab.to))?.label ?? 'Settings')
+const pageTitle = computed(() => tabs.value.find(tab => isActive(tab.to))?.label ?? 'Settings')
 const pageDescription = computed(() => descriptions[route.path] ?? 'Workspace configuration')
 
 function isActive(path: string) {

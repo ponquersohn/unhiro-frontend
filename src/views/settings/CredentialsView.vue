@@ -28,14 +28,14 @@
         <AppInput v-model="form.description" label="Description (optional)" />
 
         <label class="control-label block">Type
-          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option></select>
+          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="token">Anthropic API key</option></select>
         </label>
-        <AppInput v-model="form.id" :label="account ? 'Username' : 'Client ID'" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
-        <AppInput v-model="form.secret" :label="account ? 'Password' : 'Client secret'" type="password" autocomplete="new-password" />
+        <AppInput v-if="!anthropic" v-model="form.id" :label="account ? 'Username' : 'Client ID'" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
+        <AppInput v-model="form.secret" :label="anthropic ? 'API key' : account ? 'Password' : 'Client secret'" type="password" autocomplete="new-password" />
       </div>
       <template #footer>
         <AppButton variant="secondary" @click="showCreate = false">Cancel</AppButton>
-        <AppButton :loading="creating" :disabled="!form.name || !form.id || !form.secret" @click="createCredential">Create</AppButton>
+        <AppButton :loading="creating" :disabled="!form.name || (!anthropic && !form.id) || !form.secret" @click="createCredential">Create</AppButton>
       </template>
     </AppDialog>
   </div>
@@ -64,6 +64,7 @@ const showCreate = ref(false)
 
 const empty = { name: '', description: '', credential_type: 'client_secret', id: '', secret: '' }
 const form = reactive({ ...empty })
+const anthropic = computed(() => form.credential_type === 'token')
 const account = computed(() => form.credential_type === 'username_password')
 
 const { data: credentials, isLoading } = useQuery({
@@ -74,7 +75,7 @@ const { data: credentials, isLoading } = useQuery({
 const { mutate: doCreate, isPending: creating } = useMutation({
   mutationFn: () => credentialsApi.create({
     name: form.name, description: form.description, credential_type: form.credential_type, enabled: true,
-    ...(account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
+    ...(anthropic.value ? { token: form.secret.trim(), token_type: 'Anthropic API key' } : account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
   }),
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['credentials'] })
@@ -138,7 +139,7 @@ const ActionsCell = defineComponent({
 
 const columnDefs: ColDef<Credential>[] = [
   { headerName: 'Name', field: 'name', minWidth: 200, flex: 2, cellClass: 'font-medium text-slate-200' },
-  { headerName: 'Client ID or username', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
+  { headerName: 'Client ID or username', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username || p.data?.token_type, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
   { headerName: 'Status', field: 'enabled', width: 130, cellRenderer: StatusBadge, filter: 'agTextColumnFilter' },
   {
     headerName: 'Created',

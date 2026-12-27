@@ -54,6 +54,7 @@ export function useGraphExplorer() {
   const hiddenKinds = reactive(new Set<string>())
   const expanded = reactive(new Set<string>())
   const expanding = reactive(new Set<string>())
+  const comparisonNodes = new Set<string>()
   const summaries = reactive(new Map<string, SummaryEntry[]>())
   const groups = reactive(new Map<string, GroupState>())
   const steps = ref<Step[]>([])
@@ -68,7 +69,7 @@ export function useGraphExplorer() {
 
   function reset() {
     nodes.clear(); edges.clear(); hidden.clear(); hiddenKinds.clear()
-    expanded.clear(); expanding.clear(); summaries.clear(); groups.clear()
+    expanded.clear(); expanding.clear(); summaries.clear(); groups.clear(); comparisonNodes.clear()
     steps.value = []; seedId.value = null; cardId.value = null
     error.value = null; truncated.value = false
     structure.value++
@@ -112,7 +113,7 @@ export function useGraphExplorer() {
     return added
   }
 
-  async function seed(ref: SeedRef, replay: Step[] = []) {
+  async function seed(ref: SeedRef, replay: Step[] = [], comparisons: string[] = []) {
     reset()
     loading.value = true
     try {
@@ -121,6 +122,16 @@ export function useGraphExplorer() {
       seedId.value = result.seed
       cardId.value = result.card
       await expand(result.card ?? result.seed, false)
+      for (const id of comparisons) {
+        try {
+          const comparison = await graphApi.seed({ kind: 'personas', id })
+          merge(comparison)
+          for (const { data } of comparison.nodes) comparisonNodes.add(data.id)
+          await expand(comparison.card ?? comparison.seed, false)
+        } catch (err) {
+          error.value = errorMessage(err)
+        }
+      }
       for (const step of replay) await apply(step)
     } catch (err) {
       error.value = errorMessage(err)
@@ -200,7 +211,7 @@ export function useGraphExplorer() {
 
   /** Remove everything that was reached by expanding this node. */
   function collapse(id: string, track = true) {
-    const keep = new Set([seedId.value, cardId.value].filter(Boolean) as string[])
+    const keep = new Set([seedId.value, cardId.value, ...comparisonNodes])
     const gone = new Set<string>()
     let frontier = [id]
     while (frontier.length) {
@@ -214,7 +225,7 @@ export function useGraphExplorer() {
     }
     for (const nid of gone) removeNode(nid)
     // Children of a removed group go with it.
-    for (const [nid, data] of nodes) if (data.parent && gone.has(data.parent)) removeNode(nid)
+    for (const [nid, data] of nodes) if (data.parent && gone.has(data.parent) && !keep.has(nid)) removeNode(nid)
     expanded.delete(id); summaries.delete(id)
     if (nodes.get(id)?.group) {
       groups.delete(id)

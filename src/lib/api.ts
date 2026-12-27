@@ -300,6 +300,7 @@ export interface Credential {
   thumbprint?: string
   subject?: string
   token_type?: string
+  token?: string
   created_at?: string
   updated_at?: string
 }

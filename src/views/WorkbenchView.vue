@@ -133,7 +133,7 @@
 
 <script setup lang="ts">
 import EntityValue from '@/components/entity/EntityValue.vue'
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/vue-query'
 import { PlayIcon, PlusIcon, BookmarkIcon, TerminalIcon } from 'lucide-vue-next'
 import { workbenchApi, type QueryResponse, type SavedQuery } from '@/lib/api'
@@ -145,7 +145,7 @@ import AppInput from '@/components/ui/AppInput.vue'
 import ExportMenu from '@/components/ui/ExportMenu.vue'
 import GraphExplorer from '@/components/graph/GraphExplorer.vue'
 import { exploreLocation, type EntityRef } from '@/lib/entities'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import type { ExportSource } from '@/lib/export'
 
 const qc = useQueryClient()
@@ -161,6 +161,7 @@ const resultExport: ExportSource = async () => {
   return { rows, columns: cols.map((c) => ({ header: c, value: (row: Record<string, unknown>) => row[c] })) }
 }
 const router = useRouter()
+const route = useRoute()
 const resultView = ref<'table' | 'graph'>('table')
 const hasGraph = computed(() => !!lastResult.value?.graph?.nodes.length)
 function openFocus(ref: EntityRef) {
@@ -200,6 +201,22 @@ async function executeQuery() {
 function loadQuery(q: SavedQuery) {
   query.value = q.query
 }
+
+const savedQueryId = computed(() => route.query.saved)
+let openedSavedQuery: string | null = null
+watch([savedQueryId, savedQueries], ([id, collection]) => {
+  if (typeof id !== 'string') {
+    openedSavedQuery = null
+    return
+  }
+  if (id === openedSavedQuery) return
+  const saved = collection?.queries.find(q => String(q.id) === id)
+  if (saved) {
+    openedSavedQuery = id
+    lastResult.value = null
+    loadQuery(saved)
+  }
+}, { immediate: true })
 
 const { mutate: doSave, isPending: saving } = useMutation({
   mutationFn: () =>

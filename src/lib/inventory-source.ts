@@ -7,6 +7,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import { http, type PaginatedResponse, type Platform } from '@/lib/api'
 
+export const entraOverviewKey = (platformId?: number) => ['entra-overview', platformId ?? 'all'] as const
+
 /** Platforms whose native objects appear in Inventory (EntraID tenants). */
 export function useInventoryPlatforms() {
   const { data, isLoading } = useQuery({
