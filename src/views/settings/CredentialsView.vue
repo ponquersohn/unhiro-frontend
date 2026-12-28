@@ -28,10 +28,11 @@
         <AppInput v-model="form.description" label="Description (optional)" />
 
         <label class="control-label block">Type
-          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option></select>
+          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="aws_access_key">AWS access key</option></select>
         </label>
-        <AppInput v-model="form.id" :label="account ? 'Username' : 'Client ID'" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
-        <AppInput v-model="form.secret" :label="account ? 'Password' : 'Client secret'" type="password" autocomplete="new-password" />
+        <AppInput v-model="form.id" :label="KINDS[form.credential_type].id" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
+        <AppInput v-if="aws" v-model="form.token" label="Session token (only for temporary keys)" type="password" autocomplete="off" />
+        <AppInput v-model="form.secret" :label="KINDS[form.credential_type].secret" type="password" autocomplete="new-password" />
       </div>
       <template #footer>
         <AppButton variant="secondary" @click="showCreate = false">Cancel</AppButton>
@@ -54,7 +55,7 @@ import AppInput from '@/components/ui/AppInput.vue'
 import DataGrid from '@/components/ui/DataGrid.vue'
 
 // Never let a secret reach an exported file, even if the API stops masking it.
-const SECRET_FIELDS = new Set(['client_secret', 'password', 'token', 'private_key','certificate_pem'])
+const SECRET_FIELDS = new Set(['client_secret', 'password', 'token', 'private_key','certificate_pem','secret_access_key','session_token'])
 function redactCredential(row: Record<string, any>) {
   return Object.fromEntries(Object.entries(row).filter(([k]) => !SECRET_FIELDS.has(k)))
 }
@@ -62,9 +63,15 @@ function redactCredential(row: Record<string, any>) {
 const qc = useQueryClient()
 const showCreate = ref(false)
 
-const empty = { name: '', description: '', credential_type: 'client_secret', id: '', secret: '' }
+const empty = { name: '', description: '', credential_type: 'client_secret', id: '', secret: '', token: '' }
+const KINDS: Record<string, { id: string; secret: string }> = {
+  client_secret: { id: 'Client ID', secret: 'Client secret' },
+  username_password: { id: 'Username', secret: 'Password' },
+  aws_access_key: { id: 'Access key ID', secret: 'Secret access key' },
+}
 const form = reactive({ ...empty })
 const account = computed(() => form.credential_type === 'username_password')
+const aws = computed(() => form.credential_type === 'aws_access_key')
 
 const { data: credentials, isLoading } = useQuery({
   queryKey: ['credentials'],
@@ -74,7 +81,7 @@ const { data: credentials, isLoading } = useQuery({
 const { mutate: doCreate, isPending: creating } = useMutation({
   mutationFn: () => credentialsApi.create({
     name: form.name, description: form.description, credential_type: form.credential_type, enabled: true,
-    ...(account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
+    ...(aws.value ? { access_key_id: form.id.trim(), secret_access_key: form.secret.trim(), session_token: form.token.trim() || undefined } : account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
   }),
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['credentials'] })
@@ -138,7 +145,7 @@ const ActionsCell = defineComponent({
 
 const columnDefs: ColDef<Credential>[] = [
   { headerName: 'Name', field: 'name', minWidth: 200, flex: 2, cellClass: 'font-medium text-slate-200' },
-  { headerName: 'Client ID or username', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
+  { headerName: 'Client ID, username or key ID', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username || p.data?.access_key_id, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
   { headerName: 'Status', field: 'enabled', width: 130, cellRenderer: StatusBadge, filter: 'agTextColumnFilter' },
   {
     headerName: 'Created',

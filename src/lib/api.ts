@@ -43,6 +43,7 @@ export interface CatalogTask {
 
 /** UI hints the backend puts on a setting (see `config_schema` in schemas/platforms.py). */
 export interface SettingHints {
+  labels?: Record<string, string>
   section?: string
   required?: boolean
   /** Fixed once the platform exists. */
@@ -300,6 +301,9 @@ export interface Credential {
   thumbprint?: string
   subject?: string
   token_type?: string
+  access_key_id?: string
+  secret_access_key?: string
+  session_token?: string
   created_at?: string
   updated_at?: string
 }
@@ -1106,6 +1110,80 @@ export const activeDirectoryApi = {
     http.get<DirectoryOverview>('/active-directory/overview', { params: { platform_id: platformId, refresh: refresh || undefined } }).then((r) => r.data),
 }
 
+/** Any AWS object; which properties it has depends on `object_type`. */
+export interface AwsObject extends Record<string, unknown> {
+  object_id: string
+  object_type: string
+  name: string
+  arn: string
+  account_id?: string | null
+  account_name?: string | null
+  source_platform_id: number
+}
+export interface AwsType {
+  key: string; title: string; singular: string; icon: string; regional: boolean
+  columns: { field: string; title: string; kind: 'text' | 'date' | 'number' | 'boolean' }[]
+  capabilities: { key: string; title: string; action: string }[]
+}
+export interface AwsScope { id: string; name: string; kind: 'account' | 'ou'; path: string | null }
+export interface AwsOverview {
+  generated_at: string
+  accounts: Record<'total' | 'limits_unknown' | 'left', number>
+  users: Record<'total' | 'admins' | 'console' | 'no_mfa' | 'read_secrets' | 'can_escalate', number>
+  roles: Record<'total' | 'admins' | 'service_linked' | 'sso' | 'outside' | 'read_secrets' | 'can_escalate', number>
+  keys: Record<'total' | 'active' | 'old', number>
+  objects: Record<string, number>
+  resources: Bucket[]
+  risk: Record<string, Record<string, number>>
+  findings: { rule_id: string; rule: string; risk_level: string; objects: number }[]
+}
+export type AwsResult = 'allowed' | 'potential' | 'unknown' | 'denied'
+export interface AwsReason {
+  layer: string; effect: 'Allow' | 'Deny'; answer: string
+  policy_id: string | null; policy_name: string | null; sid: string | null; statement: number | null
+  conditions: { operator?: string; key: string; values?: unknown; answer: string }[]
+}
+export interface AwsDecision { result: AwsResult; action: string; resource: string; reasons: AwsReason[]; needs: AwsDecision[] }
+export interface AwsStep { arn: string; object_id: string; name: string }
+export interface AwsEntry extends AwsDecision, AwsStep {
+  object_type: string; account_id: string; region?: string | null; role_kind?: string | null; is_admin?: boolean | null
+  via: AwsStep[]; capability?: string; title?: string
+}
+export interface AwsOpening {
+  arn: string; name: string; principal_kind: string; external_account_id?: string; account_name?: string | null
+  same_organization?: boolean; unconditional?: boolean; conditions: Record<string, unknown>[]; role?: AwsStep
+}
+export interface AwsWhoCan {
+  view: 'who_can'; capability: string; title: string; entries: AwsEntry[]; total: number; limited: boolean
+  openings: AwsOpening[]; trusted: AwsOpening[]; limits_known: boolean
+}
+export interface AwsReach {
+  view: 'reach_of'; resources: AwsEntry[]; resources_total: number; roles: AwsEntry[]; roles_total: number; limits_known: boolean
+}
+export interface AwsCoverage {
+  state: string | null; updated_at: string | null; accounts: number; totals: Record<string, number>
+  problems: { state: string; dataset: string; missing: string | null; parts: number; refused: number; account_count: number; accounts: string[]; regions: string[] }[]
+}
+export interface AwsSetup { role_name: string; external_id: string; steps: { title: string; text: string; code: string; language: string; file?: string }[] }
+export interface AwsProbe {
+  identity: string; account_id: string; in_organization: boolean; limits_known: boolean; accounts: number; problem: string | null
+  sample: { account_id: string; name: string | null; ok: boolean; checked: boolean; missing: string[]; problem: string | null; reads_contents: string[] }[]
+}
+export const awsApi = {
+  types: () => http.get<AwsType[]>('/aws/types').then((r) => r.data),
+  scopes: (platform_id?: number) => http.get<AwsScope[]>('/aws/scopes', { params: { platform_id } }).then((r) => r.data),
+  list: (params: InventoryListParams & { type: string; scope?: string }) =>
+    http.get<PaginatedResponse<AwsObject>>('/aws/objects', { params }).then((r) => r.data),
+  overview: (platformId?: number, refresh = false) =>
+    http.get<AwsOverview>('/aws/overview', { params: { platform_id: platformId, refresh: refresh || undefined } }).then((r) => r.data),
+  access: (id: string, platform_id: number, capability?: string) =>
+    http.get<AwsWhoCan | AwsReach>(`/aws/objects/${encodeURIComponent(id)}/access`, { params: { platform_id, capability } }).then((r) => r.data),
+  coverage: (platform_id: number) => http.get<AwsCoverage>('/aws/coverage', { params: { platform_id } }).then((r) => r.data),
+  setup: (data: { accounts: unknown; role_name: unknown; external_id?: unknown }) => http.post<AwsSetup>('/aws/setup', data).then((r) => r.data),
+  test: (data: { config: Record<string, unknown>; credential?: Credential; credential_id?: number | null }) =>
+    http.post<AwsProbe>('/aws/test-connection', data, { timeout: 90000 }).then((r) => r.data),
+}
+
 // Details read from the source on request; the backend keeps them for an hour.
 export interface LiveDetails<T> { fetched_at: string; cached: boolean; data: T }
 export interface EntraLiveDetails {
@@ -1189,7 +1267,7 @@ export const graphApi = {
 
 // ── Tags ─────────────────────────────────────────────────────────────────────
 
-export type TagKind = 'users' | 'groups' | 'service-principals' | 'apps' | 'azure' | 'directory' | 'personas'
+export type TagKind = 'users' | 'groups' | 'service-principals' | 'apps' | 'azure' | 'directory' | 'aws' | 'personas'
 export interface TagCondition { attribute: string; operator: string; value?: unknown }
 export interface TagRule {
   id: string

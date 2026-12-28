@@ -21,7 +21,7 @@ export function tagClass(tag: string): string {
   return COLOURS[hash % COLOURS.length]
 }
 
-export const TAG_KINDS: TagKind[] = ['users', 'groups', 'service-principals', 'apps', 'azure', 'directory', 'personas']
+export const TAG_KINDS: TagKind[] = ['users', 'groups', 'service-principals', 'apps', 'azure', 'directory', 'aws', 'personas']
 export const isTagKind = (kind?: EntityKind | string | null): kind is TagKind => !!kind && (TAG_KINDS as string[]).includes(kind)
 
 export const TagChip = defineComponent({

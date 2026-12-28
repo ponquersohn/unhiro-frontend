@@ -1,6 +1,6 @@
-import { Box, User, Users, KeyRound, ShieldCheck, Globe, Fingerprint, Link2, Layers, Workflow, Network } from 'lucide-vue-next'
+import { Box, User, Users, KeyRound, ShieldCheck, Globe, Fingerprint, Link2, Layers, Workflow, Network, Cloud } from 'lucide-vue-next'
 
-export type EntityKind = 'azure' | 'apps' | 'service-principals' | 'users' | 'groups' | 'permissions' | 'credentials' | 'personas' | 'delegations' | 'roles' | 'tenants' | 'objects' | 'rules' | 'directory'
+export type EntityKind = 'azure' | 'apps' | 'service-principals' | 'users' | 'groups' | 'permissions' | 'credentials' | 'personas' | 'delegations' | 'roles' | 'tenants' | 'objects' | 'rules' | 'directory' | 'aws'
 export interface EntityRef {
   element_id?: string
   kind: EntityKind
@@ -27,6 +27,7 @@ export const entityKinds: Record<EntityKind, { label: string; plural: string; ic
   tenants: { label: 'Tenant', plural: 'Tenants', icon: Globe, color: 'text-emerald-300' },
   rules: { label: 'Risk rule', plural: 'Risk rules', icon: ShieldCheck, color: 'text-amber-300' },
   directory: { label: 'Active Directory object', plural: 'Active Directory objects', icon: Network, color: 'text-sky-300' },
+  aws: { label: 'AWS object', plural: 'AWS objects', icon: Cloud, color: 'text-orange-300' },
   objects: { label: 'Object', plural: 'Objects', icon: Layers, color: 'text-slate-300' },
 }
 export function entityHref(kind: EntityKind, id: string, platformId?: number | null): string {
@@ -40,7 +41,7 @@ export function exploreLocation(kind: EntityKind, id: string, platformId?: numbe
 }
 export function entityFromGraph(labels: string[] | string, props: Record<string, any>, fallbackId?: string): EntityRef | null {
   const list = Array.isArray(labels) ? labels : [labels]
-  const map: Record<string, EntityKind> = { AzureObject: 'azure', Persona: 'personas', EntraIDAppRegistration: 'apps', EntraIDServicePrincipal: 'service-principals', EntraIDUser: 'users', EntraIDGroup: 'groups', EntraIDAppRole: 'permissions', EntraIDOAuthScope: 'permissions', EntraIDClientSecret: 'credentials', EntraIDCertificate: 'credentials', EntraIDDelegatedGrant: 'delegations', EntraIDDirectoryRoleAssignment: 'roles', EntraIDTenant: 'tenants', ADObject: 'directory' }
+  const map: Record<string, EntityKind> = { AzureObject: 'azure', Persona: 'personas', EntraIDAppRegistration: 'apps', EntraIDServicePrincipal: 'service-principals', EntraIDUser: 'users', EntraIDGroup: 'groups', EntraIDAppRole: 'permissions', EntraIDOAuthScope: 'permissions', EntraIDClientSecret: 'credentials', EntraIDCertificate: 'credentials', EntraIDDelegatedGrant: 'delegations', EntraIDDirectoryRoleAssignment: 'roles', EntraIDTenant: 'tenants', ADObject: 'directory', AWSObject: 'aws' }
   const kind = list.map(l => map[l]).find(Boolean)
   if (!kind) return null
   let id = kind === 'azure' ? props.uid : kind === 'apps' ? props.app_id || props.application_object_id : kind === 'permissions' ? props.permission_id : kind === 'credentials' ? props.key_id : kind === 'personas' ? props.id : kind === 'delegations' ? props.grant_id : kind === 'roles' ? props.assignment_id : kind === 'tenants' ? props.tenant_id : props.object_id

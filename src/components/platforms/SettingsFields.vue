@@ -9,7 +9,7 @@
         </label>
         <label v-else class="control-label block">{{ s.title }}<span v-if="s.ui?.required" class="text-slate-400"> (required)</span>
           <select v-if="s.kind === 'enum'" class="input-base mt-1 font-normal" :value="modelValue[s.key]" :disabled="locked(s)" @change="set(s.key, value($event))">
-            <option v-for="option in s.enum" :key="option" :value="option">{{ option.length <= 3 ? option.toUpperCase() : option }}</option>
+            <option v-for="option in s.enum" :key="option" :value="option">{{ s.ui?.labels?.[option] ?? (option.length <= 3 ? option.toUpperCase() : option) }}</option>
           </select>
           <select v-else-if="s.kind === 'platform'" class="input-base mt-1 font-normal" :value="modelValue[s.key] ?? ''" :disabled="locked(s)" @change="set(s.key, Number(value($event)) || null)">
             <option value="">Select…</option>

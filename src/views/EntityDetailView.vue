@@ -80,7 +80,8 @@
         <LiveActions v-if="kind === 'users' && entity.platform_id" class="shrink-0" :user="{ objectId: entity.id, platformId: entity.platform_id }" :name="entity.name" />
         </div>
         <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`">
-          <AzureView v-if="tab==='azure'" :principal="entityId" :linked="platform" />
+          <AwsAccess v-if="tab === 'aws' && entity.platform_id" :key="entity.id" :id="entity.id" :platform-id="entity.platform_id" :type="String(properties.object_type)" />
+          <AzureView v-else-if="tab==='azure'" :principal="entityId" :linked="platform" />
           <UserOverview v-else-if="tab === 'overview' && kind === 'users'" :detail="detail" @tab="tab = $event" @relation="showRelationships" @finding="openFinding" />
           <div v-else-if="tab === 'overview'" class="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
             <section class="card p-5 xl:col-span-2">
@@ -144,6 +145,7 @@
 
 <script setup lang="ts">
 import AzureView from "./inventory/AzureView.vue"
+import AwsAccess from "./inventory/AwsAccess.vue"
 import { computed, ref, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Box, Users, ShieldCheck, Globe, Fingerprint, Link2, Layers, Network, Copy, Check, RefreshCw, Search, ChevronRight, AlertCircle, AlertTriangle, KeyRound, Cloud, Database } from 'lucide-vue-next'
@@ -223,13 +225,16 @@ const copied = ref(''), locationHref = computed(() => window.location.href)
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let requestVersion = 0
 const scrollRoot = ref<HTMLElement | null>(null)
-const browseHref = computed(() => kind.value === 'personas' ? '/identities' : kind.value === 'directory' ? `/inventory/directory?section=${properties.value.object_type ?? 'user'}` : ['apps','service-principals','users','groups','permissions','credentials'].includes(kind.value) ? `/inventory/${kind.value}` : '/inventory/apps')
+const browseHref = computed(() => kind.value === 'personas' ? '/identities' : kind.value === 'aws' ? `/inventory/aws?section=${properties.value.object_type ?? 'overview'}` : kind.value === 'directory' ? `/inventory/directory?section=${properties.value.object_type ?? 'user'}` : ['apps','service-principals','users','groups','permissions','credentials'].includes(kind.value) ? `/inventory/${kind.value}` : '/inventory/apps')
 const idLabel = computed(() => (({ apps:'App ID',credentials:'Key ID',permissions:'Permission ID',delegations:'Grant ID',roles:'Assignment',tenants:'Tenant ID',personas:'Identity ID' } as Partial<Record<EntityKind,string>>)[kind.value] || 'Object ID'))
 const hasAccess = computed(() => Boolean(detail.value && (detail.value.access.requested_total || detail.value.access.granted_total || detail.value.access.delegations_total)))
+// Access in AWS is worked out for users, roles and every type of resource.
+const awsAccess = computed(() => kind.value !== 'aws' || !properties.value.account_id ? '' : ['user','role'].includes(properties.value.object_type) ? 'What it can reach' : entity.value?.labels?.includes('AWSResource') ? 'Who has access' : '')
 const tabs = computed(() => [
   { id:'overview',label:'Overview' },
   ...(['apps','service-principals','users','groups'].includes(kind.value)?[{id:'azure',label:'Azure access'}]:[]),
   { id:'relationships',label:'Relationships',count:detail.value?.relationships.total || 0 },
+  ...(awsAccess.value ? [{ id:'aws',label:awsAccess.value }] : []),
   ...(hasAccess.value ? [{ id:'access',label:'Access & consent' }] : []),
   ...(['users','groups','service-principals'].includes(kind.value) ? [{id:'CONTROLS',label:'Controls'}] : []),
   ...(['apps','azure'].includes(kind.value) ? [{id:'CONTROLLED_BY',label:'Controlled by'}] : []),
@@ -255,6 +260,12 @@ const stats = computed(() => {
     return [{label:'Credential type',value:entity.value?.labels?.includes('EntraIDCertificate')?'Certificate':'Client secret',icon:KeyRound},{label:'Validity',value:days==null?'Unknown':days<=0?'Expired':'Active',icon:ShieldCheck},{label:'Expiry',value:days==null?'Not collected':days<=0?`${Math.abs(days)}d ago`:`In ${days}d`,icon:RefreshCw},{label:'Connected objects',value:d.relationships.total,icon:Network}]
   }
   if (kind.value === 'permissions') return [{label:'App requests',value:count('REQUESTS_PERMISSION',false).toLocaleString(),icon:Box},{label:'Granted to',value:(count('GRANTED_SCOPE',false)+count('GRANTED_APP_ROLE',false)).toLocaleString(),icon:ShieldCheck},{label:'Consent records',value:d.access.delegations_total.toLocaleString(),icon:Link2},{label:'Connections',value:d.relationships.total.toLocaleString(),icon:Network}]
+  if (kind.value === 'aws') {
+    const p = properties.value, number = (v: unknown) => Number(v ?? 0).toLocaleString()
+    const facts = p.object_type === 'secret' ? [{label:'Can read it',value:number(p.read_secret_identities),icon:Users}]
+      : ['user','role'].includes(p.object_type) ? [{label:'Administrator',value:p.is_admin?'Yes':p.is_admin_potential?'Depends':'No',icon:ShieldCheck},{label:'Secrets it can read',value:number(p.read_secret_count),icon:KeyRound}] : []
+    return [...facts,{label:'Account',value:p.account_id ?? '—',icon:Cloud},{label:'Connected objects',value:d.relationships.total.toLocaleString(),icon:Network},{label:'Findings',value:d.findings.length,icon:ShieldCheck}].slice(0,4)
+  }
   if (kind.value === 'groups') return [{label:'Members',value:count('MEMBER_OF',false).toLocaleString(),icon:Users},{label:'Parent groups',value:count('MEMBER_OF',true),icon:Layers},{label:'Owned identities',value:count('OWNED_BY',false),icon:Box},{label:'Findings',value:d.findings.length,icon:ShieldCheck}]
   return [{label:'Granted permissions',value:d.access.granted_total.toLocaleString(),icon:ShieldCheck},{label:'Consent scopes',value:d.access.delegations_total.toLocaleString(),icon:Link2},{label:'Connected objects',value:d.relationships.total.toLocaleString(),icon:Network},{label:'Findings',value:d.findings.length,icon:KeyRound}]
 })
@@ -268,7 +279,8 @@ const fieldNames: Partial<Record<EntityKind, string[]>> = {
   roles:['role_name','assignment_id','user_id','scope','is_builtin','via_group_id','template_id','collected_at'],
   tenants:['tenant_id','display_name','source_platform_name','last_seen_at'],personas:['id','kind','source_platform_name','last_risk_evaluated_at'],
 }
-const fields = computed(() => (fieldNames[kind.value] || Object.keys(properties.value).slice(0,10)).map(key => ({ key,label:({ application_object_id:'Object ID',app_id:'App ID',api_app_id:'API App ID',user_principal_name:'User principal name',principal_id:'Authorized user',via_group_id:'Assigned through group' } as Record<string,string>)[key] || humanize(key) })))
+const awsFields = ['arn','account_id','region','description','role_kind','path','created_at','last_used','password_last_used','mfa_enabled','last_changed','last_accessed','rotation_enabled','policy_type','status']
+const fields = computed(() => ((kind.value === 'aws' ? awsFields.filter((key) => properties.value[key] != null) : fieldNames[kind.value]) || Object.keys(properties.value).slice(0,10)).map(key => ({ key,label:({ application_object_id:'Object ID',app_id:'App ID',api_app_id:'API App ID',user_principal_name:'User principal name',principal_id:'Authorized user',via_group_id:'Assigned through group' } as Record<string,string>)[key] || humanize(key) })))
 function propertyReference(key: string): EntityRef | null {
   const value = properties.value[key]
   if (!value) return null

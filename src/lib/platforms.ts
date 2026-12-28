@@ -32,5 +32,8 @@ export function missing(platform: CatalogPlatform | undefined, config: Config): 
 /** What to send: a list that is switched off must be empty. */
 export function payload(platform: CatalogPlatform | undefined, config: Config): Config {
   const hidden = settings(platform).filter((s) => s.kind === 'array' && !isVisible(s, config))
-  return { ...config, ...Object.fromEntries(hidden.map((s) => [s.key, []])) }
+  // Left out, a setting without a default gets the one the server makes for it.
+  const unset = settings(platform).filter((s) => s.type === 'string' && s.default === undefined && config[s.key] == null)
+  const sent = Object.fromEntries(Object.entries(config).filter(([key]) => !unset.some((s) => s.key === key)))
+  return { ...sent, ...Object.fromEntries(hidden.map((s) => [s.key, []])) }
 }
