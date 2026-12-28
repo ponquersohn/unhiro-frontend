@@ -304,6 +304,7 @@ export interface Credential {
   access_key_id?: string
   secret_access_key?: string
   session_token?: string
+  token?: string
   created_at?: string
   updated_at?: string
 }

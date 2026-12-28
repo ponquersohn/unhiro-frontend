@@ -88,6 +88,7 @@ const props = defineProps<{
   seed?: SeedRef | null
   elements?: GraphElements | null
   steps?: Step[]
+  comparisons?: string[]
   lens?: Lens
   layout?: LayoutName
   compact?: boolean
@@ -105,7 +106,7 @@ const selection = ref<Selection>(null)
 const search = ref('')
 const spacing = ref(1)
 const layout = ref<LayoutName>(props.layout ?? (props.seed ? 'columns' : 'force'))
-explorer.lens.value = props.lens ?? 'overview'
+watch(() => props.lens, lens => setLens(lens ?? 'overview'), { immediate: true })
 
 const lenses = [
   { key: 'overview', label: 'Overview', title: 'Both sides of the seed' },
@@ -123,7 +124,7 @@ const hiddenCount = computed(() => explorer.hidden.size + explorer.hiddenKinds.s
 const seedKey = computed(() => (props.seed ? `${props.seed.kind}|${props.seed.id}|${props.seed.platform_id ?? ''}` : ''))
 watch(seedKey, () => {
   selection.value = null
-  if (props.seed) explorer.seed(props.seed, props.steps ?? [])
+  if (props.seed) explorer.seed(props.seed, props.steps ?? [], props.comparisons)
 }, { immediate: true })
 
 watch(() => props.elements, elements => {
@@ -131,7 +132,8 @@ watch(() => props.elements, elements => {
   if (elements && !props.seed) explorer.load(elements)
 }, { immediate: true })
 
-watch([explorer.steps, explorer.lens, layout], () => {
+watch([explorer.steps, explorer.lens, layout, explorer.loading], () => {
+  if (explorer.loading.value) return
   emit('state', { steps: explorer.steps.value, lens: explorer.lens.value, layout: layout.value })
 })
 

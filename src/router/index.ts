@@ -78,6 +78,7 @@ const router = createRouter({
           component: () => import('@/views/settings/SettingsLayout.vue'),
           children: [
             { path: '', redirect: { name: 'settings-platforms' } },
+            { path: 'ai-features', name: 'settings-ai-features', component: () => import('@/views/settings/AIFeaturesView.vue'), meta: { title: 'AI Features' } },
             { path: 'access', component: () => import('@/views/settings/AccessView.vue'), meta: { title: 'Access Control' } },
             {
               path: 'platforms',

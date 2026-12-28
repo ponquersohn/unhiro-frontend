@@ -5,6 +5,7 @@
     </div>
 
     <div class="flex items-center gap-3">
+      <slot />
       <!-- Backend status -->
       <div class="flex items-center gap-2 text-xs">
         <span
