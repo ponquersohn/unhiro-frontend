@@ -6,10 +6,9 @@
     ]"
   >
     <!-- Logo -->
-    <div class="flex items-center gap-3 px-4 h-14 border-b border-slate-700/60 shrink-0">
-      <img src="/favicon.svg" alt="" class="w-8 h-8 shrink-0" />
-      <span v-if="!compact" class="font-semibold text-slate-100 text-sm tracking-wide">Unhiro</span>
-    </div>
+    <RouterLink to="/dashboard" aria-label="Unhiro dashboard" class="flex h-14 shrink-0 items-center border-b border-slate-700/60 px-4">
+      <UnhiroLogo :compact="compact" class="text-[1.35rem]" />
+    </RouterLink>
 
     <!-- Nav -->
     <nav class="flex-1 px-2 py-4 space-y-1 overflow-y-auto">
@@ -65,6 +64,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
 } from 'lucide-vue-next'
+import UnhiroLogo from '@/components/brand/UnhiroLogo.vue'
 import { useAppStore } from '@/stores/app'
 
 const store = useAppStore()

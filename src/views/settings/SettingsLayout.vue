@@ -40,7 +40,7 @@ const route = useRoute()
 const tabs = computed(() => [
   { to: '/settings/access', label: 'Access Control' },
   { to: '/settings/platforms', label: 'Platforms' },
-  ...(can('platforms.manage') ? [{ to: '/settings/ai-features', label: 'AI Features' }] : []),
+  ...(can('platforms.manage') ? [{ to: '/settings/askai', label: 'AskAI' }] : []),
   { to: '/settings/credentials', label: 'Credentials' },
   { to: '/settings/tasks', label: 'Tasks' },
   { to: '/settings/workers', label: 'Workers' },
@@ -49,7 +49,7 @@ const tabs = computed(() => [
 ])
 const descriptions: Record<string, string> = {
   '/settings/access': 'Users, roles, capabilities, and audit history',
-  '/settings/ai-features': 'Choose the model that powers AskAI',
+  '/settings/askai': 'Choose how AskAI connects to a model for this workspace',
   '/settings/platforms': 'Connected sources and collection configuration',
   '/settings/credentials': 'Authentication credentials for connected sources',
   '/settings/tasks': 'Schedules, runs and logs',

@@ -4,9 +4,9 @@
     <div class="dashboard-hero flex flex-wrap items-end justify-between gap-3">
       <div>
         <h1 class="page-title">Identity overview</h1>
-        <p class="page-subtitle">Personas, risk findings, and recent discovery activity across platforms</p>
+        <p class="page-subtitle text-slate-200">People, workloads, and risk findings across your platforms</p>
       </div>
-      <div v-if="can('workers.view')" class="flex items-center gap-3 text-xs text-slate-500">
+      <div v-if="can('workers.view')" class="flex flex-wrap items-center gap-3 rounded-lg bg-slate-950/75 px-3 py-2 text-xs text-slate-200">
         <span class="flex items-center gap-1.5">
           <span :class="['w-1.5 h-1.5 rounded-full', stats?.active_workers ? 'bg-green-400' : 'bg-slate-600']" />
           {{ stats?.active_workers ?? 0 }} workers
@@ -15,7 +15,7 @@
           <span class="w-1.5 h-1.5 rounded-full bg-amber-400" />
           {{ stats?.by_status?.['STARTED'] ?? 0 }} tasks running
         </span>
-        <RouterLink to="/settings/workers" class="text-brand-400 hover:text-brand-300">ops →</RouterLink>
+        <RouterLink to="/settings/workers" class="text-blue-300 hover:text-blue-200">View workers →</RouterLink>
       </div>
     </div>
 

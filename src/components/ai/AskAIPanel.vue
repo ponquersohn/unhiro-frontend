@@ -1,19 +1,25 @@
 <template>
   <section id="askai-panel" class="flex h-[min(42vh,28rem)] min-h-56 shrink-0 flex-col border-t border-slate-700 bg-surface-50" aria-label="AskAI">
     <div class="flex items-center gap-3 border-b border-slate-700/60 px-4 py-2">
-      <Terminal class="h-4 w-4 text-brand-400" />
+      <RobotIcon class="size-6 shrink-0" />
       <h2 class="text-sm font-medium text-slate-100">AskAI</h2>
       <span class="truncate text-xs text-slate-400">{{ graph ? 'Graph Explorer · Selected object' : page }}</span>
-      <button class="ml-auto text-xs text-slate-300 hover:text-white" type="button" @click="clear">New chat</button>
+      <button class="ml-auto shrink-0 text-xs text-slate-300 hover:text-white" type="button" @click="clear">New chat</button>
       <button class="rounded p-1 text-slate-400 hover:text-white" type="button" aria-label="Close AskAI" @click="emit('close')">
         <X class="h-4 w-4" />
       </button>
     </div>
 
     <div ref="transcript" class="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 text-sm" role="log" aria-label="Chat messages">
-      <p v-if="!messages.length" class="text-slate-400">
-        {{ graph ? 'Ask what the selected object has access to.' : 'Ask a question about Unhiro.' }}
-      </p>
+      <div v-if="!messages.length" class="flex min-h-full items-center justify-center gap-4">
+        <img :src="hello" alt="" class="w-16 shrink-0 sm:w-24" loading="lazy" />
+        <div>
+          <p class="font-semibold text-slate-100">What should we investigate?</p>
+          <p class="mt-1 text-slate-300">{{ graph && attachContext ? 'Ask what the selected object can access.' : 'Ask a question about Unhiro.' }}</p>
+          <button v-if="!draft" type="button" class="mt-2 text-left text-xs text-blue-300 hover:underline"
+            @click="draft = suggestion; composer?.focus()">{{ suggestion }}</button>
+        </div>
+      </div>
       <div v-for="(message, index) in messages" :key="index" class="space-y-1">
         <p class="text-xs font-medium text-slate-400">{{ message.role === 'user' ? 'You' : 'AskAI' }}</p>
         <AskAIMarkdown v-if="message.role === 'assistant' && message.text" :text="message.text" />
@@ -46,7 +52,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { Terminal, X } from 'lucide-vue-next'
+import { X } from 'lucide-vue-next'
+import RobotIcon from '@/components/brand/RobotIcon.vue'
+import hello from '@/assets/illustrations/hello.webp'
 import { useQueryClient } from '@tanstack/vue-query'
 import AppButton from '@/components/ui/AppButton.vue'
 import AskAIMarkdown from './AskAIMarkdown.vue'
@@ -100,6 +108,11 @@ const draft = ref('')
 const error = ref('')
 const busy = ref(false)
 const attachContext = ref(true)
+const suggestion = computed(() => {
+  if (graph.value && attachContext.value) return 'Which permissions should I review first for this object?'
+  if (entraOverview.value && attachContext.value) return 'What stands out in these Entra ID totals?'
+  return 'How can I tell if a bot has too much access?'
+})
 const composer = ref<HTMLInputElement | null>(null)
 const transcript = ref<HTMLElement | null>(null)
 let active: AbortController | null = null

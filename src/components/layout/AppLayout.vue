@@ -5,7 +5,8 @@
       <AppHeader>
         <button ref="askButton" type="button" class="flex items-center gap-2 rounded-md px-2 py-1 text-sm text-slate-200 hover:bg-surface-100"
           aria-controls="askai-panel" :aria-expanded="askOpen" title="Toggle AskAI with Shift + backtick" @click="toggleAskAI">
-          AskAI <kbd class="hidden rounded border border-slate-600 px-1 text-xs text-slate-400 sm:inline">~</kbd>
+          <RobotIcon class="size-6 shrink-0" />
+          <span class="max-sm:sr-only">AskAI</span> <kbd class="hidden rounded border border-slate-600 px-1 text-xs text-slate-400 sm:inline">~</kbd>
         </button>
       </AppHeader>
       <main class="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 xl:p-6">
@@ -18,6 +19,7 @@
 
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+import RobotIcon from '@/components/brand/RobotIcon.vue'
 import AskAIPanel from '@/components/ai/AskAIPanel.vue'
 import { RouterView } from 'vue-router'
 import AppSidebar from './AppSidebar.vue'

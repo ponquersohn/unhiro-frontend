@@ -29,11 +29,11 @@
     <div class="card min-h-0 flex-1 p-3">
       <GraphExplorer v-if="seed" :key="graphKey" :seed="seed" :comparisons="comparisons" :steps="initialSteps" :filters="initialFilters" :lens="activeLens" :layout="initialLayout"
         @state="saveState" @focus="focus" />
-      <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-slate-400">
-        <img :src="identityNetwork" alt="" aria-hidden="true" class="w-72 max-w-[70%] opacity-80" />
+      <div v-else class="flex h-full flex-col items-center gap-3 overflow-y-auto text-center text-sm text-slate-400 [container-type:size]">
+        <img :src="investigate" alt="" class="mt-auto w-52 max-w-[min(65%,38cqh)] shrink-0 drop-shadow-[0_8px_24px_#2563eb30]" />
         <h1 class="page-title">Start an investigation</h1>
-        <p class="max-w-md leading-relaxed">Find an identity above, or open any object’s Graph tab to see who controls it and what it can access.</p>
-        <RouterLink to="/identities" class="toolbar-action mt-2">Browse identities</RouterLink>
+        <p class="max-w-md leading-relaxed">Search for a person or workload above. Follow the links to see who controls it and what it can reach.</p>
+        <RouterLink to="/identities" class="btn-primary mb-auto mt-2">Browse identities</RouterLink>
       </div>
     </div>
   </div>
@@ -45,7 +45,7 @@ import { RouterLink, useRoute, useRouter, type LocationQueryRaw } from 'vue-rout
 import { ArrowLeft, ArrowRight, Search, User, Workflow } from 'lucide-vue-next'
 import { refDebounced } from '@vueuse/core'
 import GraphExplorer from '@/components/graph/GraphExplorer.vue'
-import identityNetwork from '@/assets/illustrations/identity-network.svg'
+import investigate from '@/assets/illustrations/investigate.webp'
 import EntityLink from '@/components/entity/EntityLink.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'
 import { identitiesApi, type IdentitySummary } from '@/lib/api'

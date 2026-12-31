@@ -23,7 +23,7 @@
       </label>
     </div>
 
-    <nav aria-label="Inventory platform" class="flex flex-wrap gap-1 self-start rounded-lg bg-surface-50 p-1 text-sm">
+    <nav v-if="shownGroups.length" aria-label="Inventory platform" class="flex flex-wrap gap-1 self-start rounded-lg bg-surface-50 p-1 text-sm">
       <RouterLink
         v-for="group in shownGroups"
         :key="group.to"
@@ -38,8 +38,9 @@
         {{ group.label }}
       </RouterLink>
     </nav>
-    <div v-if="emptyState" class="flex-1 min-h-0 grid place-items-center">
-      <div class="empty-state max-w-md">
+    <div v-if="emptyState" class="grid flex-1 place-items-center">
+      <div class="max-w-md space-y-3 px-4 py-8 text-center text-sm text-slate-400">
+        <img :src="hero" alt="" class="mx-auto w-44 translate-x-[15%]" />
         <p class="text-slate-200 font-medium">{{ emptyState.title }}</p>
         <p class="mt-2">{{ emptyState.text }}</p>
         <RouterLink v-if="emptyState.to" :to="emptyState.to" class="toolbar-action mt-4">{{ emptyState.action }}</RouterLink>
@@ -75,6 +76,7 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { computed, watchEffect } from 'vue'
+import hero from '@/assets/illustrations/hero.webp'
 import { can } from '@/composables/useAccess'
 import { devOpsSections, useDevOpsSection, azureSections, directorySections, useAzureSection, useAzureSource, useDirectorySection, useAwsSections, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 
@@ -116,7 +118,7 @@ const emptyState = computed(() => {
   if (isLoading.value || route.path === '/inventory') {
     if (isLoading.value || shownGroups.value.length) return null
     return { title: 'No platforms connected yet', ...settingsLink.value,
-      text: can('platforms.manage') ? 'Connect Azure DevOps, Microsoft Azure, Entra ID, Active Directory or AWS under Settings → Platforms; its objects appear here after the first collection.' : 'Ask an administrator to connect a platform. Its objects appear here after the first collection.' }
+      text: can('platforms.manage') ? 'Connect your first platform to see its identities and resources here after collection.' : 'Ask an administrator to connect a platform. Its objects appear here after the first collection.' }
   }
   const group = groups.find((g) => g.to === currentGroup.value)!
   const list = connected(group.to)
@@ -170,12 +172,12 @@ const pageTitle = computed(() => devOps.value ? devOpsSection.value === 'overvie
   ? section.value === 'overview' ? 'Azure overview' : azureSections[section.value as keyof typeof azureSections] ?? 'Azure resources'
   : aws.value ? awsSection.value === 'overview' ? 'AWS overview' : awsSections.value[awsSection.value]
   : directory.value ? directorySection.value === 'overview' ? 'Active Directory overview' : directorySections[directorySection.value]
-  : tabs.find(tab => isActive(tab.to))?.label === 'Overview' ? 'Entra ID overview' : tabs.find(tab => isActive(tab.to))?.label ?? 'Entra ID inventory')
+  : tabs.find(tab => isActive(tab.to))?.label === 'Overview' ? 'Entra ID overview' : tabs.find(tab => isActive(tab.to))?.label ?? 'Inventory')
 const pageDescription = computed(() => devOps.value ? 'Azure DevOps projects, identities and pipeline resources' : azure.value
   ? 'Microsoft Azure resources and access in the selected source'
   : aws.value ? 'AWS accounts, who has access in them, and why'
   : directory.value ? 'Windows Active Directory objects and who controls them'
-  : descriptions[route.path] ?? 'Microsoft Entra ID inventory')
+  : descriptions[route.path] ?? 'Identities and resources from connected platforms')
 
 function isActive(path: string) {
   return route.path.startsWith(path)
