@@ -50,17 +50,9 @@
   .page-subtitle { @apply mt-1 text-sm text-slate-400; }
   .dashboard-hero {
     @apply relative overflow-hidden rounded-2xl border border-slate-700/60 px-5 py-5 sm:px-6;
-    background-image: radial-gradient(circle at 82% 18%, rgba(34, 211, 238, .16), transparent 25%), radial-gradient(circle at 70% 90%, rgba(99, 102, 241, .16), transparent 32%), linear-gradient(110deg, #1e293b, #19243b);
-  }
-  .dashboard-hero::after {
-    content: '';
-    position: absolute;
-    inset: 0 0 0 45%;
-    pointer-events: none;
-    opacity: .18;
-    background-image: linear-gradient(#64748b 1px, transparent 1px), linear-gradient(90deg, #64748b 1px, transparent 1px);
-    background-size: 46px 46px;
-    mask-image: linear-gradient(90deg, transparent, black);
+    background:
+      linear-gradient(90deg, #0d1934 5%, #0c1734b0 52%, #0a143055),
+      url('./illustrations/cloudscape.webp') center 65% / cover;
   }
   .section-heading { @apply text-sm font-semibold text-slate-100; }
   .control-label { @apply text-xs font-medium text-slate-300; }

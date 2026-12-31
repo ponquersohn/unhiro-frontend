@@ -72,6 +72,11 @@ export interface CatalogPlatform {
   platform_type: string
   display_name: string
   description: string
+  /** What its credential must be allowed to do. */
+  access: { name: string; purpose: string; required: boolean }[]
+  access_note: string
+  /** Setup guide, in Markdown. */
+  guide: string
   available_tasks: CatalogTask[]
   config_schema: { properties?: Record<string, SettingSchema> }
 }

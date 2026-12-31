@@ -1,10 +1,10 @@
 <template>
-  <header class="h-14 shrink-0 flex items-center justify-between px-6 border-b border-slate-700/60 bg-surface-50">
-    <div class="flex items-center gap-2 text-sm text-slate-400">
-      <span class="text-slate-200 font-medium">{{ sectionTitle }}</span>
+  <header class="h-14 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-6 border-b border-slate-700/60 bg-surface-50">
+    <div class="min-w-0 text-sm">
+      <span class="block truncate text-slate-200 font-medium">{{ sectionTitle }}</span>
     </div>
 
-    <div class="flex items-center gap-3">
+    <div class="flex shrink-0 items-center gap-1 sm:gap-3">
       <slot />
       <!-- Backend status -->
       <div class="flex items-center gap-2 text-xs">
@@ -18,7 +18,7 @@
                 : 'bg-red-500',
           ]"
         />
-        <span class="text-slate-500">
+        <span class="text-slate-400">
           {{ backendStatus === null ? 'checking…' : backendStatus ? 'API online' : 'API offline' }}
         </span>
       </div>
@@ -44,6 +44,7 @@ const sectionTitle = computed(() => {
   if (path.startsWith('/reports')) return 'Reports'
   if (path.startsWith('/explore')) return 'Explore'
   if (path.startsWith('/workbench')) return 'Workbench'
+  if (path.startsWith('/docs')) return 'Documentation'
   return 'Dashboard'
 })
 

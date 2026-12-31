@@ -2,7 +2,10 @@
   <div class="space-y-4">
     <div class="flex items-center justify-between">
       <span class="text-sm text-slate-400">{{ shown.length }} {{ shown.length === 1 ? 'platform' : 'platforms' }}</span>
-      <AppButton v-if="can('platforms.manage')" size="sm" @click="edit(null)"><PlusIcon class="w-4 h-4" />Add platform</AppButton>
+      <div class="flex items-center gap-3">
+        <RouterLink to="/docs/platforms" class="text-sm text-brand-400 hover:underline">Documentation</RouterLink>
+        <AppButton v-if="can('platforms.manage')" size="sm" @click="edit(null)"><PlusIcon class="w-4 h-4" />Add platform</AppButton>
+      </div>
     </div>
     <p v-if="actionError" class="text-sm text-red-400" role="alert">{{ actionError }}</p>
 
@@ -27,7 +30,7 @@
             <td class="text-xs text-slate-300">{{ credentialNames(p) }}</td>
             <td>
               <div class="flex items-center justify-end gap-1">
-                <button v-if="p.platform_type !== 'anthropic' && can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled || busy === p.id || tasksOf(p).every((t) => isActive(t.recent_runs?.[0]))" title="Run now" aria-label="Run now" @click="start(p)"><PlayIcon class="w-4 h-4" /></button>
+                <button v-if="can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled || busy === p.id || tasksOf(p).every((t) => isActive(t.recent_runs?.[0]))" title="Run now" aria-label="Run now" @click="start(p)"><PlayIcon class="w-4 h-4" /></button>
                 <button v-if="microsoft(p) && can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled" title="Test connection or use a temporary token" aria-label="Test connection or use a temporary token" @click="testing = p"><PlugIcon class="w-4 h-4" /></button>
                 <button v-if="can('platforms.manage')" type="button" class="icon-action" title="Edit platform" aria-label="Edit platform" @click="edit(p)"><PencilIcon class="w-4 h-4" /></button>
               </div>
@@ -87,9 +90,7 @@ const latest = (p: Platform) => runs(p)[0]
 const runLink = (id: number) => ({ name: 'settings-tasks', query: { run: id } })
 const schedules = (p: Platform) => [...new Set(tasksOf(p).filter((t) => t.enabled).map((t) => describeSchedule(t.schedule)))].join(', ') || '—'
 function credentialNames(p: Platform) {
-  const ids = p.platform_type === 'anthropic'
-    ? [Number(p.config.credential_id)]
-    : [...new Set(tasksOf(p).map((t) => t.credential_id).filter(Boolean))]
+  const ids = [...new Set(tasksOf(p).map((t) => t.credential_id).filter(Boolean))]
   return ids.map(id => credentials.value?.items.find(c => c.id === id)?.name ?? `#${id}`).join(', ') || 'None'
 }
 

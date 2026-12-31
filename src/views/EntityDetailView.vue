@@ -9,7 +9,8 @@
         <div class="h-8 w-2/3 bg-slate-700/40 rounded" /><div class="h-4 w-1/3 bg-slate-700/30 rounded" /><div class="h-24 bg-slate-800/50 rounded-lg" />
       </div>
       <div v-else-if="error" class="card p-12 text-center space-y-3" role="alert">
-        <AlertCircle class="w-9 h-9 text-slate-500 mx-auto" /><h1 class="text-lg font-medium">{{ notFound ? 'Object not found' : 'Could not load this object' }}</h1>
+        <img :src="notFound ? investigate : disconnected" alt="" class="mx-auto w-32" />
+        <h1 class="text-lg font-medium">{{ notFound ? 'Object not found' : 'Could not load this object' }}</h1>
         <p class="text-sm text-slate-400">{{ notFound ? 'It may have been removed, or this consent may no longer be present in the current snapshot.' : 'Check the connection and try again.' }}</p>
         <button class="btn-secondary" @click="load">Try again</button>
       </div>
@@ -143,10 +144,12 @@
 </template>
 
 <script setup lang="ts">
+import investigate from '@/assets/illustrations/investigate.webp'
+import disconnected from '@/assets/illustrations/disconnected.webp'
 import ReachPanel from '@/components/entity/ReachPanel.vue'
 import { computed, ref, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Box, Users, ShieldCheck, Globe, Fingerprint, Link2, Layers, Network, Copy, Check, RefreshCw, Search, ChevronRight, AlertCircle, AlertTriangle, KeyRound, Cloud, Database } from 'lucide-vue-next'
+import { Box, Users, ShieldCheck, Globe, Fingerprint, Link2, Layers, Network, Copy, Check, RefreshCw, Search, ChevronRight, AlertTriangle, KeyRound, Cloud, Database } from 'lucide-vue-next'
 import { azurePortalUrl } from '@/lib/azure-portal'
 import EntityLink from '@/components/entity/EntityLink.vue'
 import RiskBadge from '@/components/ui/RiskBadge.vue'

@@ -14,14 +14,16 @@
             </select>
             <span v-if="definition" class="block mt-1 text-xs font-normal text-slate-400">{{ definition.description }}</span>
           </label>
+          <PlatformAccess v-if="!platform" :definition="definition" linked />
           <AppInput v-model="form.display_name" label="Name" placeholder="Contoso production" />
           <label class="flex items-start gap-3 text-sm text-slate-200">
             <input v-model="form.enabled" type="checkbox" class="mt-0.5 accent-brand" />
-            <span>Enabled<span class="block text-xs text-slate-400">{{ anthropic ? 'A disabled connection cannot serve AskAI.' : 'A disabled platform is not collected. Data already collected stays.' }}</span></span>
+            <span>Enabled<span class="block text-xs text-slate-400">A disabled platform is not collected. Data already collected stays.</span></span>
           </label>
           <dl v-if="platform" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 border-t border-slate-700/60 pt-4 text-xs">
             <template v-for="[label, value] in facts" :key="label"><dt class="text-slate-500">{{ label }}</dt><dd class="text-slate-300">{{ value }}</dd></template>
           </dl>
+          <PlatformAccess v-if="platform" :definition="definition" linked />
         </div>
 
         <AwsConnect v-if="aws && open" v-show="section === 'credentials'" v-model:config="form.config" v-model:credential-id="form.credential_id" v-model:access-key="accessKey" :definition="definition" :credentials="usable" />
@@ -37,11 +39,7 @@
               <select v-model="task.credential_id" class="input-base mt-1 font-normal"><option :value="null">None</option><option v-for="c in usable" :key="c.id" :value="c.id">{{ c.name }}</option></select>
             </label>
           </template>
-          <label v-if="anthropic" class="flex items-center gap-2 text-sm text-slate-200">
-            <input v-model="form.config.use_gateway" type="checkbox" class="accent-brand" />
-            Use the configured Anthropic-compatible gateway
-          </label>
-          <p class="text-xs text-slate-400">{{ form.platform_type === 'azure_devops' ? 'Use a read-only PAT, app registration, managed identity or workload identity. Replace the PAT before it expires.' : anthropic ? 'Select an Anthropic API key.' : 'Scheduled Microsoft collection needs a stored credential.' }} <RouterLink to="/settings/credentials" class="text-brand-400 hover:underline">Manage credentials</RouterLink></p>
+          <p class="text-xs text-slate-400">{{ form.platform_type === 'azure_devops' ? 'Use a read-only PAT, app registration, managed identity or workload identity. Replace the PAT before it expires.' : 'Scheduled Microsoft collection needs a stored credential.' }} <RouterLink to="/settings/credentials" class="text-brand-400 hover:underline">Manage credentials</RouterLink> · <button type="button" class="text-brand-400 hover:underline" @click="section = 'general'">See the access it needs</button></p>
         </div>
 
         <SettingsFields v-if="form.platform_type" v-show="section === 'settings'" :key="form.platform_type" v-model="form.config" :definition="definition" :platforms="platforms" :creating="!platform" />
@@ -79,6 +77,7 @@ import AppDialog from '@/components/ui/AppDialog.vue'
 import AppInput from '@/components/ui/AppInput.vue'
 import ScheduleField from '@/components/tasks/ScheduleField.vue'
 import AwsConnect, { type AccessKey } from './AwsConnect.vue'
+import PlatformAccess from './PlatformAccess.vue'
 import SettingsFields from './SettingsFields.vue'
 
 /** Without `platform` the dialog adds one. `tasks` are those of the platform. */
@@ -109,7 +108,7 @@ watch(() => props.open, (open) => {
     display_name: p?.display_name ?? '',
     enabled: p?.enabled ?? true,
     mode: p?.credential_assignment_mode ?? 'basic',
-    credential_id: p?.platform_type === 'anthropic' ? Number(p.config.credential_id) : own.find((t) => t.credential_id)?.credential_id ?? null,
+    credential_id: own.find((t) => t.credential_id)?.credential_id ?? null,
     config: p ? { ...defaults(catalog.value?.[p.platform_type]), ...p.config } : {},
     tasks: own.map((t) => ({ id: t.id, name: t.task_definition_name, enabled: t.enabled, schedule: t.schedule ?? null, credential_id: t.credential_id ?? null })),
   })
@@ -121,10 +120,8 @@ watch(form, () => { error.value = '' }, { deep: true })
 const definition = computed(() => catalog.value?.[form.platform_type])
 const addable = computed(() => Object.values(catalog.value ?? {}).filter((p) => p.platform_type !== 'system'))
 const aws = computed(() => form.platform_type === 'aws')
-const anthropic = computed(() => form.platform_type === 'anthropic')
 const usable = computed(() => (credentials.value?.items ?? []).filter((c) => {
   const anthropicKey = c.credential_type === 'token' && c.token_type === 'Anthropic API key'
-  if (anthropic.value) return c.enabled && anthropicKey
   if (form.platform_type === 'azure_devops') return c.enabled && !anthropicKey && ['token', 'client_secret', 'msi', 'workload_identity', 'certificate'].includes(c.credential_type)
   return c.token_type !== 'Azure DevOps PAT' && !anthropicKey && (c.credential_type === 'aws_access_key') === aws.value
 }))
@@ -132,9 +129,9 @@ const typedKey = computed(() => aws.value && !form.credential_id && !!(accessKey
 const microsoft = computed(() => ['azure', 'entraid'].includes(form.platform_type))
 const tabs = computed(() => [
   { key: 'general', label: 'General' },
-  ...(!anthropic.value ? [{ key: 'settings', label: 'Collection' }] : []),
+  { key: 'settings', label: 'Collection' },
   { key: 'credentials', label: aws.value ? 'Connect' : 'Credentials' },
-  ...(props.platform && !anthropic.value ? [{ key: 'schedule', label: 'Schedule' }] : []),
+  ...(props.platform ? [{ key: 'schedule', label: 'Schedule' }] : []),
 ])
 const facts = computed(() => [
   ['Type', definition.value?.display_name ?? form.platform_type],
@@ -146,7 +143,6 @@ const facts = computed(() => [
 const todo = computed(() => {
   if (!form.platform_type) return 'Select a type'
   if (!form.display_name.trim()) return 'Enter a name'
-  if (anthropic.value && !form.credential_id) return 'Select an Anthropic API key'
   const fields = missing(definition.value, form.config)
   if (fields.length) return `Under Collection, set: ${fields.join(', ')}`
   if (typedKey.value && !(accessKey.value.access_key_id.trim() && accessKey.value.secret_access_key.trim())) return 'Enter both parts of the access key'
@@ -192,9 +188,8 @@ const save = () => run(async () => {
   const data = {
     platform_type: form.platform_type, display_name: form.display_name.trim(), enabled: form.enabled,
     credential_assignment_mode: form.mode,
-    config: anthropic.value ? { credential_id: form.credential_id, use_gateway: form.config.use_gateway === true } : payload(definition.value, form.config),
+    config: payload(definition.value, form.config),
   }
-  if (anthropic.value) return props.platform ? platformsApi.update(props.platform.id, data) : platformsApi.create(data)
   if (!props.platform) return platformsApi.create({ ...data, credential_id: form.credential_id })
   // A task can only be scheduled with a credential, so one that loses both is unscheduled first.
   if (form.mode === 'basic' && !form.credential_id) {

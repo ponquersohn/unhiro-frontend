@@ -74,12 +74,14 @@ const router = createRouter({
           component: () => import('@/views/WorkbenchView.vue'),
           meta: { title: 'Workbench' },
         },
+        { path: 'docs/platforms/:type?', name: 'platform-docs', component: () => import('@/views/PlatformDocsView.vue'), meta: { title: 'Platform documentation' } },
         {
           path: 'settings',
           component: () => import('@/views/settings/SettingsLayout.vue'),
           children: [
             { path: '', redirect: { name: 'settings-platforms' } },
-            { path: 'ai-features', name: 'settings-ai-features', component: () => import('@/views/settings/AIFeaturesView.vue'), meta: { title: 'AI Features' } },
+            { path: 'ai-features', redirect: { name: 'settings-askai' } },
+            { path: 'askai', name: 'settings-askai', component: () => import('@/views/settings/AskAIView.vue'), meta: { title: 'AskAI' } },
             { path: 'access', component: () => import('@/views/settings/AccessView.vue'), meta: { title: 'Access Control' } },
             {
               path: 'platforms',
@@ -120,6 +122,12 @@ const router = createRouter({
           ],
         },
       ],
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+      meta: { title: 'Page not found' },
     },
   ],
 })

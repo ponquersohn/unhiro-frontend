@@ -1,8 +1,22 @@
 import { useAccess } from '@/composables/useAccess'
 import { http } from './api'
 
-export interface AIAssignment {
-  platform_id: number
+export type ConnectionType = 'gateway' | 'direct'
+
+export interface AIConnection {
+  provider: 'anthropic'
+  connection_type: ConnectionType
+  credential_id: number
+}
+
+export interface AISettings {
+  connection_types: ConnectionType[]
+  gateway_url: string | null
+  assignment: AIAssignment | null
+  configured: boolean
+}
+
+export interface AIAssignment extends AIConnection {
   model_id: string
 }
 
@@ -38,13 +52,13 @@ type AIEvent =
   | { type: 'graph_identities'; ids: string[] }
   | { type: 'workbench'; query_id: number; name: string; open: boolean }
 
-const assignmentPath = '/settings/ai-features/chat'
+const settingsPath = '/settings/askai'
 
 export const aiApi = {
-  assignment: () => http.get<AIAssignment | null>(assignmentPath).then(({ data }) => data),
-  assign: (assignment: AIAssignment) => http.put<AIAssignment>(assignmentPath, assignment).then(({ data }) => data),
-  disable: () => http.delete(assignmentPath),
-  models: (id: number) => http.get<AIModel[]>(`/settings/ai-models/${id}`).then(({ data }) => data),
+  settings: () => http.get<AISettings>(settingsPath).then(({ data }) => data),
+  save: (assignment: AIAssignment) => http.put<AIAssignment>(settingsPath, assignment).then(({ data }) => data),
+  disable: () => http.delete(settingsPath),
+  models: (connection: AIConnection) => http.post<AIModel[]>(settingsPath + '/models', connection).then(({ data }) => data),
 }
 
 export async function streamChat(

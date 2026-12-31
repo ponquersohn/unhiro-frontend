@@ -28,7 +28,7 @@
         <AppInput v-model="form.description" label="Description (optional)" />
 
         <label class="control-label block">Type
-          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="aws_access_key">AWS access key</option><option value="ado_pat">Azure DevOps PAT</option><option value="msi">Managed identity</option><option value="workload_identity">Workload identity</option><option value="token">Anthropic API key</option></select>
+          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="aws_access_key">AWS access key</option><option value="ado_pat">Azure DevOps PAT</option><option value="msi">Managed identity</option><option value="workload_identity">Workload identity</option><option value="token">AskAI · Anthropic key or gateway token</option></select>
         </label>
         <AppInput v-if="!token" v-model="form.id" :label="KINDS[form.credential_type].id" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
         <AppInput v-if="aws" v-model="form.token" label="Session token (only for temporary keys)" type="password" autocomplete="off" />
@@ -68,7 +68,7 @@ const KINDS: Record<string, { id: string; secret: string }> = {
   client_secret: { id: 'Client ID', secret: 'Client secret' },
   username_password: { id: 'Username', secret: 'Password' },
   aws_access_key: { id: 'Access key ID', secret: 'Secret access key' },
-  token: { id: '', secret: 'API key' },
+  token: { id: '', secret: 'Anthropic API key or gateway token' },
   ado_pat: { id: '', secret: 'Personal access token' },
   msi: { id: 'Client ID (blank for system-assigned)', secret: '' },
   workload_identity: { id: 'Client ID', secret: '' },
@@ -151,7 +151,7 @@ const ActionsCell = defineComponent({
 
 const columnDefs: ColDef<Credential>[] = [
   { headerName: 'Name', field: 'name', minWidth: 200, flex: 2, cellClass: 'font-medium text-slate-200' },
-  { headerName: 'Client ID, username or key ID', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username || p.data?.access_key_id || p.data?.token_type, minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
+  { headerName: 'Client ID, username or key ID', colId: 'client_id', valueGetter: (p) => p.data?.client_id || p.data?.username || p.data?.access_key_id || (p.data?.token_type === 'Anthropic API key' ? 'AskAI · Anthropic' : p.data?.token_type), minWidth: 300, flex: 2, cellClass: 'text-xs font-mono text-slate-400' },
   { headerName: 'Status', field: 'enabled', width: 130, cellRenderer: StatusBadge, filter: 'agTextColumnFilter' },
   {
     headerName: 'Created',
