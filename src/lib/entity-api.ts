@@ -6,6 +6,7 @@ export interface RelationshipPage { items: EntityRelationship[]; total: number; 
 export interface EntityFinding { id: string; rule_id?: string; rule_name: string; rule_display?: string; risk_category?: string; risk_level: string; score: number; evidence: Record<string, any>; evaluated_at?: string }
 export interface FindingGraph extends GraphElements { has_path: boolean }
 export interface EntityDetail {
+  reach?: { outgoing: boolean; incoming: boolean }
   entity: EntityRef | null
   choices: EntityRef[]
   findings: EntityFinding[]

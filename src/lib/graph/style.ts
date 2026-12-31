@@ -106,7 +106,7 @@ export function graphStyle(): StylesheetJson {
     { selector: 'edge[risk_level = "critical"]', style: { 'line-color': RISK_COLOR.critical, 'target-arrow-color': RISK_COLOR.critical } },
     { selector: 'edge[risk_level = "high"]', style: { 'line-color': RISK_COLOR.high, 'target-arrow-color': RISK_COLOR.high } },
     { selector: 'edge[?dormant]', style: { 'line-style': 'dashed', 'line-color': '#f59e0b', 'target-arrow-color': '#f59e0b', opacity: 0.8 } },
-    { selector: 'edge[?derived]', style: { width: 2.5, 'line-color': '#f87171', 'target-arrow-color': '#f87171' } },
+    { selector: 'edge[?derived][family = "Control"]', style: { width: 2.5, 'line-color': '#f87171', 'target-arrow-color': '#f87171' } },
     // Edges to members of an opened group are implied by the group box.
     { selector: 'edge.in-group', style: { display: 'none' } },
     { selector: 'edge.labelled, edge.highlight, edge.pinned', style: { label: 'data(label)' } },

@@ -1,6 +1,6 @@
 import { Box, User, Users, KeyRound, ShieldCheck, Globe, Fingerprint, Link2, Layers, Workflow, Network, Cloud } from 'lucide-vue-next'
 
-export type EntityKind = 'azure' | 'apps' | 'service-principals' | 'users' | 'groups' | 'permissions' | 'credentials' | 'personas' | 'delegations' | 'roles' | 'tenants' | 'objects' | 'rules' | 'directory' | 'aws'
+export type EntityKind = 'azure_devops' | 'azure' | 'apps' | 'service-principals' | 'users' | 'groups' | 'permissions' | 'credentials' | 'personas' | 'delegations' | 'roles' | 'tenants' | 'objects' | 'rules' | 'directory' | 'aws'
 export interface EntityRef {
   element_id?: string
   kind: EntityKind
@@ -14,6 +14,7 @@ export interface EntityRef {
   labels?: string[]
 }
 export const entityKinds: Record<EntityKind, { label: string; plural: string; icon: any; color: string }> = {
+  azure_devops: { label: 'Azure DevOps object', plural: 'Azure DevOps objects', icon: Workflow, color: 'text-sky-300' },
   azure: { label: 'Azure resource', plural: 'Azure resources', icon: Globe, color: 'text-blue-300' },
   apps: { label: 'App registration', plural: 'App registrations', icon: Box, color: 'text-violet-300' },
   'service-principals': { label: 'Service principal', plural: 'Service principals', icon: Workflow, color: 'text-cyan-300' },
@@ -41,14 +42,14 @@ export function exploreLocation(kind: EntityKind, id: string, platformId?: numbe
 }
 export function entityFromGraph(labels: string[] | string, props: Record<string, any>, fallbackId?: string): EntityRef | null {
   const list = Array.isArray(labels) ? labels : [labels]
-  const map: Record<string, EntityKind> = { AzureObject: 'azure', Persona: 'personas', EntraIDAppRegistration: 'apps', EntraIDServicePrincipal: 'service-principals', EntraIDUser: 'users', EntraIDGroup: 'groups', EntraIDAppRole: 'permissions', EntraIDOAuthScope: 'permissions', EntraIDClientSecret: 'credentials', EntraIDCertificate: 'credentials', EntraIDDelegatedGrant: 'delegations', EntraIDDirectoryRoleAssignment: 'roles', EntraIDTenant: 'tenants', ADObject: 'directory', AWSObject: 'aws' }
+  const map: Record<string, EntityKind> = { ADOObject: 'azure_devops', AzureObject: 'azure', Persona: 'personas', EntraIDAppRegistration: 'apps', EntraIDServicePrincipal: 'service-principals', EntraIDUser: 'users', EntraIDGroup: 'groups', EntraIDAppRole: 'permissions', EntraIDOAuthScope: 'permissions', EntraIDClientSecret: 'credentials', EntraIDCertificate: 'credentials', EntraIDDelegatedGrant: 'delegations', EntraIDDirectoryRoleAssignment: 'roles', EntraIDTenant: 'tenants', ADObject: 'directory', AWSObject: 'aws' }
   const kind = list.map(l => map[l]).find(Boolean)
   if (!kind) return null
-  let id = kind === 'azure' ? props.uid : kind === 'apps' ? props.app_id || props.application_object_id : kind === 'permissions' ? props.permission_id : kind === 'credentials' ? props.key_id : kind === 'personas' ? props.id : kind === 'delegations' ? props.grant_id : kind === 'roles' ? props.assignment_id : kind === 'tenants' ? props.tenant_id : props.object_id
+  let id = kind === 'azure' || kind === 'azure_devops' ? props.uid : kind === 'apps' ? props.app_id || props.application_object_id : kind === 'permissions' ? props.permission_id : kind === 'credentials' ? props.key_id : kind === 'personas' ? props.id : kind === 'delegations' ? props.grant_id : kind === 'roles' ? props.assignment_id : kind === 'tenants' ? props.tenant_id : props.object_id
   id = id || fallbackId
   if (!id) return null
   if (kind === 'roles') id += `~${props.user_id || ''}`
-  return { kind, id: String(id), name: props.display_name || props.permission_name || props.role_name || props.user_principal_name || String(id), platform_id: props.source_platform_id, properties: props }
+  return { kind, id: String(id), name: props.display_name || props.name || props.permission_name || props.role_name || props.user_principal_name || String(id), platform_id: props.source_platform_id, properties: props }
 }
 export function humanize(value: string) { return value.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }
 export function displayValue(value: unknown): string {

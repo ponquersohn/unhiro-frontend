@@ -27,10 +27,12 @@
 
       <div v-if="!rule" class="grid grid-cols-2 gap-4">
         <AppInput v-model="form.name" label="ID" placeholder="my_custom_rule" hint="Unique. Cannot be changed later." class="col-span-2" />
-        <AppInput v-model="form.entity_type" label="Entity type" placeholder="app_registration" hint="Azure supports resource, identity and app_registration" />
-        <AppInput v-model="form.platform_type" label="Platform type (optional)" placeholder="entraid or azure" />
+        <AppInput v-model="form.entity_type" label="Entity type" placeholder="app_registration" hint="Use object for Azure DevOps or choose a target in the path builder" />
+        <AppInput v-model="form.platform_type" label="Platform type (optional)" placeholder="entraid, azure or azure_devops" />
       </div>
 
+      <RelationshipPath v-if="modelValue" :platform="form.platform_type" :entity="form.entity_type" :fixed="!!rule" :query="form.condition_query"
+        @apply="(target, query) => Object.assign(form, { platform_type: target.platform, entity_type: target.entity, condition_query: query })" />
       <label class="block text-xs font-medium text-slate-400">Query (Cypher)
         <textarea v-model="form.condition_query" spellcheck="false" class="cypher-editor mt-1 !h-56 !resize-y !text-xs font-normal" placeholder="MATCH (n) RETURN n.id AS entity_id, {} AS evidence" />
         <span class="block mt-1 font-normal text-slate-500">Returns one row per match, with <code>entity_id</code>, <code>source_platform_id</code> and <code>evidence</code>.</span>
@@ -77,7 +79,7 @@
 
     <template #footer>
       <AppButton v-if="rule?.modified" variant="ghost" class="mr-auto" :disabled="saving" title="Bring back the version that comes with Unhiro" @click="restore">Restore original</AppButton>
-      <AppButton v-if="rule" variant="secondary" title="See what the rule would flag with these changes. Nothing is saved." @click="preview">Test changes</AppButton>
+      <AppButton :disabled="!form.entity_type || !form.condition_query" variant="secondary" title="See what the rule would flag with these changes. Nothing is saved." @click="preview">Test changes</AppButton>
       <AppButton variant="secondary" @click="close(false)">Cancel</AppButton>
       <AppButton :loading="saving" :disabled="!canSave" @click="save">{{ rule ? 'Save' : 'Create' }}</AppButton>
     </template>
@@ -93,6 +95,7 @@ import { apiError, CATEGORY, paramLabel, queryParams, STAGE, usedParams } from '
 import AppButton from '@/components/ui/AppButton.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
 import AppInput from '@/components/ui/AppInput.vue'
+import RelationshipPath from './RelationshipPath.vue'
 import RuleTestDialog from './RuleTestDialog.vue'
 
 const LEVELS = ['critical', 'high', 'medium', 'low']
@@ -174,7 +177,9 @@ function readParams(): Record<string, unknown> | null {
 
 function preview() {
   const condition_params = readParams()
-  if (props.rule && condition_params) tester.value?.run(props.rule, { condition_query: form.condition_query, condition_params })
+  if (condition_params) tester.value?.run(props.rule ?? { id: 'draft', display_name: form.display_name || 'Draft rule' }, {
+    condition_query: form.condition_query, condition_params, platform_type: form.platform_type, entity_type: form.entity_type,
+  })
 }
 
 async function save() {

@@ -765,7 +765,7 @@ export const riskRulesApi = {
   }>>('/risk/runs', { params: { page_size: 20 } }).then(r => r.data.items),
 
   /** `draft` holds unsaved changes to try. */
-  test: (id: string, draft?: { condition_query?: string; condition_params?: Record<string, unknown> }) =>
+  test: (id: string, draft?: { platform_type?: string; entity_type?: string; condition_query?: string; condition_params?: Record<string, unknown> }) =>
     http.post<RiskRuleTestResult>(`/risk/rules/${id}/test`, draft ?? {}).then((r) => r.data),
 
   restore: (id: string) =>
@@ -1084,6 +1084,29 @@ export const usersApi = {
 }
 
 /** Any Active Directory object; which properties it has depends on `object_type`. */
+export interface DevOpsCoverage { project: string; coverage: string; warnings: string[]; collected_at: string }
+export interface DevOpsObject extends Record<string, unknown> {
+  uid: string
+  source_platform_id: number
+  display_name: string
+}
+export interface DevOpsOverview {
+  counts: Record<string, number>
+  coverage: DevOpsCoverage[]
+  risk: Record<string, Record<string, number>>
+  findings: { rule_id: string; rule: string; risk_level: string; objects: number }[]
+}
+export const devOpsApi = {
+  overview: (platform_id?: number) =>
+    http.get<DevOpsOverview>('/azure-devops/overview', { params: { platform_id } }).then(r => r.data),
+  async list({ page = 1, page_size = 100, ...params }: InventoryListParams & { kind: string }): Promise<PaginatedResponse<DevOpsObject>> {
+    const { data } = await http.get<{ items: { properties: DevOpsObject }[]; total: number }>('/azure-devops/inventory', {
+      params: { ...params, limit: page_size, offset: (page - 1) * page_size },
+    })
+    return { items: data.items.map(item => item.properties), total: data.total, page, page_size, total_pages: Math.ceil(data.total / page_size) }
+  },
+}
+
 export interface DirectoryObject extends Record<string, unknown> {
   object_id: string
   object_type: string
@@ -1258,9 +1281,9 @@ export const entraCredentialsApi = {
 export const graphApi = {
   seed: (ref: SeedRef) =>
     http.get<SeedResponse>('/graph/seed', { params: { kind: ref.kind, id: ref.id, platform_id: ref.platform_id ?? undefined } }).then((r) => r.data),
-  expand: (node: string, params: { relation?: string; outgoing?: boolean } = {}) =>
+  expand: (node: string, params: { relation?: string; outgoing?: boolean; family?: string; exclude_kind?: string; exclude_native?: string; certainty?: string } = {}) =>
     http.get<ExpandResponse>('/graph/expand', { params: { node, ...params } }).then((r) => r.data),
-  group: (group: GroupInfo, params: { offset?: number; limit?: number; search?: string } = {}) =>
+  group: (group: GroupInfo, params: { family?: string; exclude_kind?: string; exclude_native?: string; certainty?: string; offset?: number; limit?: number; search?: string } = {}) =>
     http.get<GroupPage>('/graph/group', {
       params: { anchor: group.anchor, relation: group.relation, outgoing: group.outgoing, kind: group.kind, key: group.key ?? undefined, ...params },
     }).then((r) => r.data),
@@ -1268,7 +1291,7 @@ export const graphApi = {
 
 // ── Tags ─────────────────────────────────────────────────────────────────────
 
-export type TagKind = 'users' | 'groups' | 'service-principals' | 'apps' | 'azure' | 'directory' | 'aws' | 'personas'
+export type TagKind = 'users' | 'groups' | 'service-principals' | 'apps' | 'azure' | 'directory' | 'aws' | 'azure_devops' | 'personas'
 export interface TagCondition { attribute: string; operator: string; value?: unknown }
 export interface TagRule {
   id: string

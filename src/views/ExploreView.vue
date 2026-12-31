@@ -27,7 +27,7 @@
     </div>
 
     <div class="card min-h-0 flex-1 p-3">
-      <GraphExplorer v-if="seed" :key="graphKey" :seed="seed" :comparisons="comparisons" :steps="initialSteps" :lens="activeLens" :layout="initialLayout"
+      <GraphExplorer v-if="seed" :key="graphKey" :seed="seed" :comparisons="comparisons" :steps="initialSteps" :filters="initialFilters" :lens="activeLens" :layout="initialLayout"
         @state="saveState" @focus="focus" />
       <div v-else class="flex h-full flex-col items-center justify-center gap-3 text-center text-sm text-slate-400">
         <img :src="identityNetwork" alt="" aria-hidden="true" class="w-72 max-w-[70%] opacity-80" />
@@ -68,6 +68,7 @@ const graphKey = computed(() => JSON.stringify([seed.value, comparisons.value]))
 
 // Read once per seed: the explorer owns the state afterwards and reports it back.
 const initialSteps = ref<Step[]>([])
+const initialFilters = ref<Record<string, string>>({})
 const activeLens = computed<Lens>(() => {
   const lens = route.query.lens
   return lens === 'access' || lens === 'exposure' ? lens : 'overview'
@@ -75,13 +76,22 @@ const activeLens = computed<Lens>(() => {
 const initialLayout = ref<LayoutName>('columns')
 watch(graphKey, () => {
   initialSteps.value = decodeSteps(route.query.s)
+  initialFilters.value = {}
+  for (const key of ['family', 'exclude_kind', 'exclude_native', 'certainty']) {
+    const value = route.query[key]
+    if (typeof value === 'string') initialFilters.value[key] = value
+  }
   initialLayout.value = (['columns', 'radial', 'force'].includes(String(route.query.layout)) ? route.query.layout : 'columns') as LayoutName
 }, { immediate: true })
 
 const canGoBack = computed(() => !!window.history.state?.back)
 
-function saveState(state: { steps: Step[]; lens: Lens; layout: LayoutName }) {
+function saveState(state: { steps: Step[]; lens: Lens; layout: LayoutName; filters: Record<string, string> }) {
   const query: LocationQueryRaw = { ...route.query }
+  for (const [k,v] of Object.entries(state.filters)) {
+    if (v) query[k] = v
+    else delete query[k]
+  }
   const steps = encodeSteps(state.steps)
   if (steps) query.s = steps; else delete query.s
   if (state.lens !== 'overview') query.lens = state.lens; else delete query.lens

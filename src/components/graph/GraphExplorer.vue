@@ -6,6 +6,22 @@
         <button v-for="item in lenses" :key="item.key" :aria-pressed="explorer.lens.value === item.key" :title="item.title"
           :class="explorer.lens.value === item.key ? 'seg-on' : 'seg-off'" @click="setLens(item.key)">{{ item.label }}</button>
       </div>
+      <select v-if="seed" v-model="explorer.family.value" class="input-base !w-auto !text-xs" aria-label="Relationship family">
+        <option value="">All relationships</option>
+        <option v-for="name in families" :key="name">{{ name }}</option>
+      </select>
+      <select v-if="seed" v-model="explorer.excludeKind.value" class="input-base !w-auto !text-xs" aria-label="Exclude relationship">
+        <option value="">No exclusions</option>
+        <option v-for="kind in knownKinds" :key="kind" :value="kind">Exclude {{ kind.toLowerCase().replace(/_/g, ' ') }}</option>
+      </select>
+      <select v-if="seed && !compact" v-model="explorer.excludeNative.value" class="input-base !w-auto !text-xs" aria-label="Exclude mechanism">
+        <option value="">All mechanisms</option>
+        <option v-for="name in mechanisms" :key="name" :value="name">Exclude {{ name }}</option>
+      </select>
+      <select v-if="seed && !compact" v-model="explorer.certainty.value" class="input-base !w-auto !text-xs" aria-label="Access certainty">
+        <option value="">All evidence</option>
+        <option v-for="name in accessCertainties" :key="name">{{ name }}</option>
+      </select>
       <div class="seg" role="group" aria-label="Layout">
         <button v-for="item in layouts" :key="item.key" :aria-pressed="layout === item.key"
           :class="layout === item.key ? 'seg-on' : 'seg-off'" @click="setLayout(item.key)">{{ item.label }}</button>
@@ -34,6 +50,7 @@
       <button class="ml-auto text-amber-200/70 hover:text-amber-100" @click="explorer.error.value = null"><X class="w-3.5 h-3.5" /></button>
     </div>
 
+    <p v-for="warning in explorer.warnings.value" :key="warning" class="text-amber-300 text-xs">{{ warning }}</p>
     <!-- Canvas + inspector -->
     <div class="relative flex min-h-0 flex-1 gap-2">
       <div class="relative min-h-0 min-w-0 flex-1">
@@ -74,6 +91,7 @@
 </template>
 
 <script setup lang="ts">
+import { accessCertainties } from '@/lib/reach'
 import { computed, ref, watch } from 'vue'
 import { ArrowUpRight, Boxes, Search, X } from 'lucide-vue-next'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
@@ -89,6 +107,7 @@ const props = defineProps<{
   elements?: GraphElements | null
   steps?: Step[]
   comparisons?: string[]
+  filters?: Record<string, string>
   lens?: Lens
   layout?: LayoutName
   compact?: boolean
@@ -96,11 +115,15 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'state', state: { steps: Step[]; lens: Lens; layout: LayoutName }): void
+  (e: 'state', state: { steps: Step[]; lens: Lens; layout: LayoutName; filters: Record<string, string> }): void
   (e: 'focus', ref: EntityRef): void
 }>()
 
 const explorer = useGraphExplorer()
+explorer.family.value = props.filters?.family ?? ''
+explorer.excludeKind.value = props.filters?.exclude_kind ?? ''
+explorer.excludeNative.value = props.filters?.exclude_native ?? ''
+explorer.certainty.value = props.filters?.certainty ?? ''
 const canvas = ref<InstanceType<typeof GraphCanvas> | null>(null)
 const selection = ref<Selection>(null)
 const search = ref('')
@@ -122,7 +145,17 @@ const layouts = [
 const hiddenCount = computed(() => explorer.hidden.size + explorer.hiddenKinds.size)
 
 const seedKey = computed(() => (props.seed ? `${props.seed.kind}|${props.seed.id}|${props.seed.platform_id ?? ''}` : ''))
-watch(seedKey, () => {
+const families = computed(() => explorer.families.value)
+const mechanisms = ref<string[]>(explorer.excludeNative.value ? [explorer.excludeNative.value] : [])
+const knownKinds = ref<string[]>(explorer.excludeKind.value ? [explorer.excludeKind.value] : [])
+watch(explorer.structure, () => {
+  const edges = Array.from(explorer.edges.values())
+  mechanisms.value = [...new Set([...mechanisms.value, ...edges.flatMap(e => [
+    ...(e.native_kind ? [e.native_kind] : []), ...(e.native_kinds ?? []), ...(e.evidence?.map(p => p.native_kind) ?? []),
+  ])])].sort()
+  knownKinds.value = [...new Set([...knownKinds.value, ...edges.flatMap(e => e.relationship_kind ? [e.relationship_kind] : [])])].sort()
+})
+watch([seedKey, explorer.filters], () => {
   selection.value = null
   if (props.seed) explorer.seed(props.seed, props.steps ?? [], props.comparisons)
 }, { immediate: true })
@@ -132,9 +165,9 @@ watch(() => props.elements, elements => {
   if (elements && !props.seed) explorer.load(elements)
 }, { immediate: true })
 
-watch([explorer.steps, explorer.lens, layout, explorer.loading], () => {
+watch([explorer.steps, explorer.lens, layout, explorer.filters, explorer.loading], () => {
   if (explorer.loading.value) return
-  emit('state', { steps: explorer.steps.value, lens: explorer.lens.value, layout: layout.value })
+  emit('state', { steps: explorer.steps.value, lens: explorer.lens.value, layout: layout.value, filters: explorer.filters.value })
 })
 
 // Selection follows removals.
@@ -149,6 +182,7 @@ const explorerLink = computed(() => {
   if (props.seed.platform_id != null) query.platform_id = String(props.seed.platform_id)
   const steps = encodeSteps(explorer.steps.value)
   if (steps) query.s = steps
+  for (const [k,v] of Object.entries(explorer.filters.value)) if (v) query[k] = v
   if (explorer.lens.value !== 'overview') query.lens = explorer.lens.value
   return { path: '/explore', query }
 })

@@ -25,7 +25,15 @@ export function useInventoryPlatforms() {
   }
   const azurePlatforms = computed(() => (data.value?.items ?? []).filter(p => p.platform_type === 'azure' && p.enabled))
   const awsPlatforms = computed(() => (data.value?.items ?? []).filter((p) => p.platform_type === 'aws'))
-  return { platforms, azurePlatforms, directoryPlatforms, awsPlatforms, isLoading, byId, nameOf }
+  const devOpsPlatforms = computed(() => (data.value?.items ?? []).filter(p => p.platform_type === 'azure_devops'))
+  const forInventory = (path: string) => {
+    if (path === '/inventory/devops') return devOpsPlatforms.value
+    if (path === '/inventory/azure') return azurePlatforms.value
+    if (path === '/inventory/aws') return awsPlatforms.value
+    if (path === '/inventory/directory') return directoryPlatforms.value
+    return platforms.value
+  }
+  return { forInventory, platforms, devOpsPlatforms, azurePlatforms, directoryPlatforms, awsPlatforms, isLoading, byId, nameOf }
 }
 
 /** Selected source platform id (undefined = all), backed by `?platform=`. */
@@ -41,6 +49,12 @@ export function useInventorySource() {
       router.replace({ query: { ...route.query, platform: v ? String(v) : undefined } })
     },
   })
+}
+
+export const devOpsSections: Record<string, string> = {
+  overview: 'Overview', organization: 'Organizations', project: 'Projects', identity: 'Identities',
+  group: 'Groups', repository: 'Repositories', policy: 'Branch policies', pipeline: 'Pipelines',
+  connection: 'Service connections', variables: 'Variable groups', environment: 'Environments', pool: 'Agent pools',
 }
 
 export const azureSections = {
@@ -65,6 +79,14 @@ export const directorySections: Record<string, string> = {
   certificate_template: 'Certificate Templates',
   certificate_authority: 'Certificate Authorities',
   domain: 'Domains',
+}
+
+export function useDevOpsSection() {
+  const route = useRoute()
+  return computed(() => {
+    const key = String(route.query.section || '')
+    return Object.prototype.hasOwnProperty.call(devOpsSections, key) ? key : 'overview'
+  })
 }
 
 export function useDirectorySection() {

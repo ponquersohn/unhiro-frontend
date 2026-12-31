@@ -29,21 +29,13 @@
       </select>
     </template>
     <template #detail="{ detail }">
-      <div v-if="detail?.entity" class="space-y-5 text-xs">
-        <div class="flex items-center justify-between gap-3"><span class="text-slate-500">Overall risk</span><RiskBadge :level="detail.entity.risk_level" /></div>
-        <Section v-if="detail.findings.length" label="Findings">
-          <li v-for="f in detail.findings" :key="f.id" class="rounded bg-surface px-2.5 py-1.5 flex items-center justify-between gap-2"><span>{{ f.rule_display }}</span><RiskBadge :level="f.risk_level" /></li>
-        </Section>
-        <dl class="space-y-1.5">
-          <Field v-for="[key, value] in fields(detail.entity.properties)" :key="key" :label="label(key)" :value="value" />
-        </dl>
-      </div>
+      <InventoryPreview :detail="detail" :fields="fields" :label="label" />
     </template>
   </InventoryTable>
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, type PropType } from 'vue'
+import { computed } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useQuery } from '@tanstack/vue-query'
 import type { ColDef } from 'ag-grid-community'
@@ -51,11 +43,11 @@ import { awsApi, type AwsObject } from '@/lib/api'
 import { displayValue } from '@/lib/entities'
 import { entityApi } from '@/lib/entity-api'
 import { useAwsSections, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
-import RiskBadge from '@/components/ui/RiskBadge.vue'
+import InventoryPreview from './InventoryPreview.vue'
 import AwsCoverage from './AwsCoverage.vue'
 import AwsOverview from './AwsOverview.vue'
 import InventoryTable from './InventoryTable.vue'
-import { Field, Section } from './detail-parts'
+import { RiskCell } from './detail-parts'
 
 const { awsPlatforms, isLoading } = useInventoryPlatforms()
 const { types, sections, section } = useAwsSections()
@@ -83,10 +75,6 @@ const fields = (props: Record<string, unknown>) =>
     .filter(([key, value]) => !BOOKKEEPING.test(key) && value !== false && value !== 0 && value != null && value !== '' && !(Array.isArray(value) && !value.length))
     .map(([key, value]) => [key, text(value)] as const)
 
-const RiskCell = defineComponent({
-  props: { params: { type: Object as PropType<{ value?: string | null }>, required: true } },
-  setup: (props) => () => h(RiskBadge, { level: props.params.value }),
-})
 type Column = ColDef<AwsObject>
 const col = (field: string, width = 170, extra: Column = {}): Column => ({ headerName: label(field), field, width, minWidth: Math.min(width, 170), cellClass: 'text-slate-400', ...extra })
 const flag = (field: string, width = 140, extra: Column = {}): Column => col(field, width, { context: { boolean: true }, valueFormatter: (p) => (p.value == null ? '' : p.value ? 'Yes' : 'No'), ...extra })

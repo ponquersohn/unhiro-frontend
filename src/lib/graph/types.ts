@@ -5,7 +5,14 @@ export type Side = 'access' | 'exposure'
 export type Lens = 'overview' | 'access' | 'exposure'
 export type LayoutName = 'columns' | 'radial' | 'force'
 
-export interface GroupInfo {
+export interface RelationshipMetadata {
+  family?: string
+  relationship_kind?: string
+  native_kind?: string
+  native_kinds?: string[]
+  evidence?: import('@/lib/reach').Evidence[]
+}
+export interface GroupInfo extends RelationshipMetadata {
   anchor: string
   relation: string
   outgoing: boolean
@@ -35,7 +42,7 @@ export interface GraphNodeData {
   anchor?: string
 }
 
-export interface GraphEdgeData {
+export interface GraphEdgeData extends RelationshipMetadata {
   id: string
   source: string
   target: string
@@ -50,10 +57,11 @@ export interface GraphEdgeData {
 export interface GraphElements {
   nodes: { data: GraphNodeData }[]
   edges: { data: GraphEdgeData }[]
+  warnings?: string[]
   truncated?: boolean
 }
 
-export interface SummaryEntry {
+export interface SummaryEntry extends RelationshipMetadata {
   anchor: string
   relation: string
   outgoing: boolean
@@ -66,6 +74,7 @@ export interface SummaryEntry {
 }
 
 export interface SeedResponse extends GraphElements {
+  families?: string[]
   seed: string
   card: string | null
 }

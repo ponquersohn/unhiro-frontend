@@ -3,11 +3,15 @@ import { computed, ref, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { XIcon } from 'lucide-vue-next'
 import AppSpinner from '@/components/ui/AppSpinner.vue'
+import { entityHref } from '@/lib/entities'
 import { http } from '@/lib/api'
 import { access, color } from './model'
 
 type Path = {
   grant: string
+  grant_id?: string
+  role_id?: string
+  permissions?: string
   type: string
   scope: string
   scope_kind: string
@@ -19,19 +23,21 @@ type Path = {
   capabilities: string[]
   resources: number
   resource_names: string[]
+  targets?: { uid: string; platform_id: number }[]
+  evidence?: { family: string; relationship_kind: string; native_kind: string; detail: string; certainty: string; count: number; indices: number[] }[]
 }
 type Principal = Record<string, any>
-const props = defineProps<{ slug: string; principalKey: string; name: string; entityId?: string }>()
+const props = defineProps<{ slug: string; principalKey: string; name: string; entityId?: string; group?: boolean; viewParams?: Record<string, string>; family?: string; certainty?: string }>()
 defineEmits<{ close: [] }>()
 const kind = computed(() => access[props.slug])
 const counted = (n: number) => n.toLocaleString() + ' ' + (n === 1 ? kind.value.noun : kind.value.plural)
 const LIMIT = 200
 const { data, isError, refetch } = useQuery({
-  queryKey: ['accessPaths', () => props.slug, () => props.principalKey],
+  queryKey: ['accessPaths', () => props.slug, () => props.principalKey, () => props.family, () => props.certainty, () => props.viewParams],
   queryFn: async ({ signal }) =>
     (
       await http.get<{ principal: Principal; paths: Path[] }>('/reports/' + props.slug + '/paths', {
-        params: { key: props.principalKey, limit: LIMIT },
+        params: { ...props.viewParams, key: props.principalKey, limit: LIMIT, family: props.family, certainty: props.certainty },
         signal,
       })
     ).data,
@@ -70,7 +76,7 @@ const capability = (c: string) => c.replace(/^can_/, '').replace(/_/g, ' ')
           </div>
         </dl>
         <p class="text-xs">
-          {{ kind.note }}
+          {{ viewParams?.view === 'grants' ? 'Counts show resources in scope. Certainty describes the grant itself. Check Effective access for usable permissions.' : kind.note }}
         </p>
         <article v-for="(p, i) in data.paths" :key="i" class="rounded-lg border border-slate-700/60 p-3 space-y-2">
           <div class="flex items-start gap-2">
@@ -87,6 +93,10 @@ const capability = (c: string) => c.replace(/^can_/, '').replace(/_/g, ' ')
               a
             }}</span>
           </div>
+          <div v-if="p.evidence" class="flex flex-wrap gap-2 text-xs">
+            <span v-for="status in new Set(p.evidence.map(e => e.certainty))" :key="status"
+              :class="status === 'Confirmed' ? 'text-emerald-400' : 'text-amber-300'">{{ status }}</span>
+          </div>
           <p class="text-xs">
             {{ p.via === 'direct' ? 'Granted directly' : 'Through group ' + p.via + (p.nested ? ' (nested)' : '') }}
           </p>
@@ -94,9 +104,25 @@ const capability = (c: string) => c.replace(/^can_/, '').replace(/_/g, ' ')
             {{ counted(p.resources) }} {{ open === i ? '▴' : '▾' }}
           </button>
           <div v-if="open === i" class="text-xs space-y-1">
-            <p class="text-slate-400">{{ p.capabilities.map(capability).join(', ') }}</p>
+            <p v-if="p.scope_arm_id" class="break-all">{{ p.scope_arm_id }}</p>
+            <p v-if="p.grant_id" class="break-all">Grant ID · {{ p.grant_id }}</p>
+            <p v-if="p.role_id" class="break-all">Role definition · {{ p.role_id }}</p>
+            <p v-if="p.permissions" class="break-all">{{ p.permissions }}</p>
+            <template v-if="p.evidence">
+              <details v-for="(proof, proofIndex) in p.evidence" :key="proofIndex" class="py-1">
+                <summary class="cursor-pointer">{{ proof.family }} · {{ capability(proof.native_kind.split('.')[1]) }} · {{ proof.certainty }} ({{ proof.count }})</summary>
+                <p class="break-all mt-1">{{ proof.detail }}</p>
+                <p class="break-all">{{ proof.relationship_kind }} · {{ proof.native_kind }}</p>
+                <p class="max-h-24 overflow-auto">{{ proof.indices.map(j => p.resource_names[j]).join(', ') }}</p>
+              </details>
+            </template>
+            <p v-else class="text-slate-400">{{ p.capabilities.map(capability).join(', ') }}</p>
             <ul class="max-h-48 overflow-y-auto columns-2 gap-3">
-              <li v-for="v in p.resource_names" :key="v" class="truncate" :title="v">{{ v }}</li>
+              <li v-for="(v, j) in p.resource_names" :key="j" class="truncate" :title="v">
+                <RouterLink v-if="p.targets?.[j]?.uid" class="text-indigo-300 hover:underline"
+                  :to="entityHref('azure', p.targets[j].uid, p.targets[j].platform_id) + '#incoming'">{{ v }}</RouterLink>
+                <template v-else>{{ v }}</template>
+              </li>
             </ul>
             <p v-if="p.resources > p.resource_names.length">
               First {{ p.resource_names.length }} shown. Export all paths for the full list.
@@ -107,9 +133,9 @@ const capability = (c: string) => c.replace(/^can_/, '').replace(/_/g, ' ')
     </div>
     <footer v-if="entityId" class="px-4 py-3 border-t border-slate-700/60">
       <RouterLink
-        :to="{ name: 'entity-detail', params: { entityKind: 'personas', entityId } }"
+        :to="group ? entityHref('groups', entityId, data?.principal.platform_id) : { name: 'entity-detail', params: { entityKind: 'personas', entityId } }"
         class="toolbar-action w-full justify-center"
-        >Open identity</RouterLink
+        >{{ group ? 'Open group' : 'Open identity' }}</RouterLink
       >
     </footer>
   </aside>

@@ -47,7 +47,7 @@ const error = ref('')
 const result = ref<RiskRuleTestResult | null>(null)
 
 let version = 0
-async function run(rule: RiskRule, draft?: { condition_query?: string; condition_params?: Record<string, unknown> }) {
+async function run(rule: Pick<RiskRule, 'id' | 'display_name'>, draft?: { platform_type?: string; entity_type?: string; condition_query?: string; condition_params?: Record<string, unknown> }) {
   const request = ++version
   name.value = rule.display_name
   unsaved.value = !!draft

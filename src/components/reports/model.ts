@@ -40,6 +40,7 @@ export type Report = {
   metrics: Record<string, number>
   findings: string[]
   generated: string
+  scopes?: Record<string, string>
 }
 export type Selection = Record<string, string>
 export const labels: Selection = {
@@ -56,8 +57,11 @@ export const labels: Selection = {
   level: 'Strongest access',
   reach: 'Widest scope',
   via: 'Granted',
+  grant_scope: 'Assigned at',
   status: 'Status',
   can: 'Can, anywhere',
+  family: 'Access family',
+  certainty: 'Certainty',
 }
 export const levels = ['unknown', 'none', 'low', 'medium', 'high', 'critical']
 const wide = ['management group', 'subscription', 'resource group']
@@ -84,12 +88,13 @@ export const access: Record<string, Access> = {
       ['control', 'control_vaults', 'Controls'],
       ['change', 'change_vaults', 'Changes in'],
       ['read secrets', 'read_vaults', 'Reads secrets in'],
+      ['decrypt', 'decrypt_vaults', 'Decrypts in'],
       ['list secrets', 'list_vaults', 'Lists secrets in'],
       ['use keys', 'use_vaults', 'Uses keys in'],
     ],
     columns: ['read_vaults', 'change_vaults', 'control_vaults'],
     reach: [...wide, 'vault'],
-    note: "Control means it can change the vault's access or settings, and so give itself any access below.",
+    note: "Control includes managing access and signing with a key. The secret and decryption counts show those specific permissions.",
   },
   'kubernetes-access': {
     noun: 'cluster',
@@ -115,11 +120,12 @@ export const access: Record<string, Access> = {
       ['control', 'control_accounts', 'Controls'],
       ['account keys', 'key_accounts', 'Gets keys of'],
       ['change data', 'change_accounts', 'Changes data in'],
+      ['manage account', 'manage_accounts', 'Changes settings in'],
       ['read data', 'read_accounts', 'Reads data in'],
     ],
     columns: ['read_accounts', 'change_accounts', 'key_accounts', 'control_accounts'],
     reach: [...wide, 'storage account', 'container or share'],
-    note: "Control means it can change the account's access or settings, and so give itself any access below. Account keys give full access to the data.",
+    note: "Control includes managing access and obtaining usable account keys. The key count shows that subset. Data columns show direct or inherited data permissions.",
   },
 }
 const order = [
@@ -142,6 +148,7 @@ export const color = (key: string) =>
     ({
       ...RISK_COLORS,
       person: '#7996ff',
+      group: '#2dd4bf',
       workload: '#bc89ff',
       control: RISK_COLORS.critical,
       change: RISK_COLORS.high,

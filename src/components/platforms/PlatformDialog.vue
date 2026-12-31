@@ -41,7 +41,7 @@
             <input v-model="form.config.use_gateway" type="checkbox" class="accent-brand" />
             Use the configured Anthropic-compatible gateway
           </label>
-          <p class="text-xs text-slate-400">{{ anthropic ? 'Select an Anthropic API key.' : 'Scheduled Microsoft collection needs a stored credential.' }} <RouterLink to="/settings/credentials" class="text-brand-400 hover:underline">Manage credentials</RouterLink></p>
+          <p class="text-xs text-slate-400">{{ form.platform_type === 'azure_devops' ? 'Use a read-only PAT, app registration, managed identity or workload identity. Replace the PAT before it expires.' : anthropic ? 'Select an Anthropic API key.' : 'Scheduled Microsoft collection needs a stored credential.' }} <RouterLink to="/settings/credentials" class="text-brand-400 hover:underline">Manage credentials</RouterLink></p>
         </div>
 
         <SettingsFields v-if="form.platform_type" v-show="section === 'settings'" :key="form.platform_type" v-model="form.config" :definition="definition" :platforms="platforms" :creating="!platform" />
@@ -125,7 +125,8 @@ const anthropic = computed(() => form.platform_type === 'anthropic')
 const usable = computed(() => (credentials.value?.items ?? []).filter((c) => {
   const anthropicKey = c.credential_type === 'token' && c.token_type === 'Anthropic API key'
   if (anthropic.value) return c.enabled && anthropicKey
-  return !anthropicKey && (c.credential_type === 'aws_access_key') === aws.value
+  if (form.platform_type === 'azure_devops') return c.enabled && !anthropicKey && ['token', 'client_secret', 'msi', 'workload_identity', 'certificate'].includes(c.credential_type)
+  return c.token_type !== 'Azure DevOps PAT' && !anthropicKey && (c.credential_type === 'aws_access_key') === aws.value
 }))
 const typedKey = computed(() => aws.value && !form.credential_id && !!(accessKey.value.access_key_id.trim() || accessKey.value.secret_access_key.trim()))
 const microsoft = computed(() => ['azure', 'entraid'].includes(form.platform_type))
@@ -150,7 +151,7 @@ const todo = computed(() => {
   if (fields.length) return `Under Collection, set: ${fields.join(', ')}`
   if (typedKey.value && !(accessKey.value.access_key_id.trim() && accessKey.value.secret_access_key.trim())) return 'Enter both parts of the access key'
   if (aws.value && !props.platform && !typedKey.value && !form.credential_id) return 'Under Connect, enter an access key'
-  return !props.platform && ['cyera', 'active_directory'].includes(form.platform_type) && !form.credential_id ? 'Select a credential' : ''
+  return !props.platform && ['cyera', 'active_directory', 'azure_devops'].includes(form.platform_type) && !form.credential_id ? 'Select a credential' : ''
 })
 
 async function saveTasks() {

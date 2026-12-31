@@ -28,15 +28,15 @@
         <AppInput v-model="form.description" label="Description (optional)" />
 
         <label class="control-label block">Type
-          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="aws_access_key">AWS access key</option><option value="token">Anthropic API key</option></select>
+          <select v-model="form.credential_type" class="input-base mt-1 font-normal"><option value="client_secret">Client ID and secret</option><option value="username_password">Username and password</option><option value="aws_access_key">AWS access key</option><option value="ado_pat">Azure DevOps PAT</option><option value="msi">Managed identity</option><option value="workload_identity">Workload identity</option><option value="token">Anthropic API key</option></select>
         </label>
-        <AppInput v-if="!anthropic" v-model="form.id" :label="KINDS[form.credential_type].id" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
+        <AppInput v-if="!token" v-model="form.id" :label="KINDS[form.credential_type].id" :hint="account ? 'For Active Directory: DOMAIN\\user or user@domain' : undefined" autocomplete="off" />
         <AppInput v-if="aws" v-model="form.token" label="Session token (only for temporary keys)" type="password" autocomplete="off" />
-        <AppInput v-model="form.secret" :label="KINDS[form.credential_type].secret" type="password" autocomplete="new-password" />
+        <AppInput v-if="!federated" v-model="form.secret" :label="KINDS[form.credential_type].secret" type="password" autocomplete="new-password" />
       </div>
       <template #footer>
         <AppButton variant="secondary" @click="showCreate = false">Cancel</AppButton>
-        <AppButton :loading="creating" :disabled="!form.name || (!anthropic && !form.id) || !form.secret" @click="createCredential">Create</AppButton>
+        <AppButton :loading="creating" :disabled="!form.name || (!token && form.credential_type !== 'msi' && !form.id) || (!federated && !form.secret.trim())" @click="createCredential">Create</AppButton>
       </template>
     </AppDialog>
   </div>
@@ -69,9 +69,13 @@ const KINDS: Record<string, { id: string; secret: string }> = {
   username_password: { id: 'Username', secret: 'Password' },
   aws_access_key: { id: 'Access key ID', secret: 'Secret access key' },
   token: { id: '', secret: 'API key' },
+  ado_pat: { id: '', secret: 'Personal access token' },
+  msi: { id: 'Client ID (blank for system-assigned)', secret: '' },
+  workload_identity: { id: 'Client ID', secret: '' },
 }
 const form = reactive({ ...empty })
-const anthropic = computed(() => form.credential_type === 'token')
+const token = computed(() => ['token', 'ado_pat'].includes(form.credential_type))
+const federated = computed(() => ['msi', 'workload_identity'].includes(form.credential_type))
 const account = computed(() => form.credential_type === 'username_password')
 const aws = computed(() => form.credential_type === 'aws_access_key')
 
@@ -82,8 +86,8 @@ const { data: credentials, isLoading } = useQuery({
 
 const { mutate: doCreate, isPending: creating } = useMutation({
   mutationFn: () => credentialsApi.create({
-    name: form.name, description: form.description, credential_type: form.credential_type, enabled: true,
-    ...(anthropic.value ? { token: form.secret.trim(), token_type: 'Anthropic API key' } : aws.value ? { access_key_id: form.id.trim(), secret_access_key: form.secret.trim(), session_token: form.token.trim() || undefined } : account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
+    name: form.name, description: form.description, credential_type: token.value ? 'token' : form.credential_type, enabled: true,
+    ...(federated.value ? { client_id: form.id.trim() || undefined } : token.value ? { token: form.secret.trim(), token_type: form.credential_type === 'ado_pat' ? 'Azure DevOps PAT' : 'Anthropic API key' } : aws.value ? { access_key_id: form.id.trim(), secret_access_key: form.secret.trim(), session_token: form.token.trim() || undefined } : account.value ? { username: form.id, password: form.secret } : { client_id: form.id, client_secret: form.secret }),
   }),
   onSuccess: () => {
     qc.invalidateQueries({ queryKey: ['credentials'] })

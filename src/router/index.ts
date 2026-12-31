@@ -49,6 +49,7 @@ const router = createRouter({
           children: [
             // InventoryLayout opens the first platform type with data.
             { path: '', component: { render: () => null } },
+            { path: 'devops', component: () => import('@/views/inventory/DevOpsView.vue'), meta: { title: 'Azure DevOps' } },
             { path: 'azure', component: () => import('@/views/inventory/AzureView.vue'), meta: { title: 'Microsoft Azure' } },
             { path: 'directory', component: () => import('@/views/inventory/DirectoryView.vue'), meta: { title: 'Active Directory' } },
             { path: 'aws', component: () => import('@/views/inventory/AwsView.vue'), meta: { title: 'Amazon Web Services' } },
