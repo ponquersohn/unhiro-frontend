@@ -139,7 +139,7 @@ import { computed, ref } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { AppWindow, Bot, KeyRound, RefreshCw, ShieldCheck, UserRound, UsersRound } from 'lucide-vue-next'
 import { entraOverviewApi } from '@/lib/api'
-import { useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
+import { entraOverviewKey, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 import { formatRelative } from '@/lib/utils'
 import FindingsList from '@/components/overview/FindingsList.vue'
 import KpiTile from '@/components/overview/KpiTile.vue'
@@ -159,7 +159,7 @@ const selected = useInventorySource()
 const platformId = computed(() => selected.value)
 
 const queryClient = useQueryClient()
-const key = computed(() => ['entra-overview', platformId.value ?? 'all'])
+const key = computed(() => entraOverviewKey(platformId.value))
 const { data, error: queryError } = useQuery({
   queryKey: key,
   queryFn: () => entraOverviewApi.get(platformId.value),

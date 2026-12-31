@@ -9,13 +9,13 @@
         </label>
         <label v-else class="control-label block">{{ s.title }}<span v-if="s.ui?.required" class="text-slate-400"> (required)</span>
           <select v-if="s.kind === 'enum'" class="input-base mt-1 font-normal" :value="modelValue[s.key]" :disabled="locked(s)" @change="set(s.key, value($event))">
-            <option v-for="option in s.enum" :key="option" :value="option">{{ option.length <= 3 ? option.toUpperCase() : option }}</option>
+            <option v-for="option in s.enum" :key="option" :value="option">{{ s.ui?.labels?.[option] ?? (option.length <= 3 ? option.toUpperCase() : option) }}</option>
           </select>
           <select v-else-if="s.kind === 'platform'" class="input-base mt-1 font-normal" :value="modelValue[s.key] ?? ''" :disabled="locked(s)" @change="set(s.key, Number(value($event)) || null)">
             <option value="">Select…</option>
             <option v-for="p in platforms.filter((p) => p.platform_type === s.ui?.platform_type)" :key="p.id" :value="p.id">{{ p.display_name }}</option>
           </select>
-          <textarea v-else-if="s.kind === 'array'" class="input-base mt-1 h-28 font-mono !text-xs font-normal" spellcheck="false" :value="(modelValue[s.key] as string[] ?? []).join('\n')" :disabled="locked(s)" @change="set(s.key, value($event).split(/[\s,]+/).filter(Boolean))" />
+          <textarea v-else-if="s.kind === 'array'" class="input-base mt-1 h-28 font-mono !text-xs font-normal" spellcheck="false" :value="(modelValue[s.key] as string[] ?? []).join('\n')" :disabled="locked(s)" @change="set(s.key, value($event).split(s.key === 'projects' ? /[\n,]+/ : /[\s,]+/).map(v => v.trim()).filter(Boolean))" />
           <input v-else-if="s.kind === 'integer' || s.kind === 'number'" type="number" class="input-base mt-1 font-normal" :min="s.minimum" :max="s.maximum" :value="modelValue[s.key]" :disabled="locked(s)" @input="set(s.key, value($event) === '' ? s.default ?? null : Number(value($event)))" />
           <input v-else class="input-base mt-1 font-normal" :value="modelValue[s.key] ?? ''" :disabled="locked(s)" @input="set(s.key, value($event))" />
           <span v-if="s.description" class="block mt-1 text-xs font-normal text-slate-400">{{ s.description }}</span>

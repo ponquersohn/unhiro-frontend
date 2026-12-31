@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { labels, levels, values, access, type Report, type Selection } from './model'
-defineProps<{ slug: string; keys: string[]; filters: Selection; data?: Report }>()
+defineProps<{ slug: string; keys: string[]; scopeKey?: string; filters: Selection; data?: Report }>()
 const emit = defineEmits<{ pick: [Selection] }>()
 </script>
 <template>
@@ -17,6 +17,7 @@ const emit = defineEmits<{ pick: [Selection] }>()
       ><select
         v-for="k in keys"
         :key="k"
+        :aria-label="labels[k]"
         :value="filters[k] || ''"
         @change="emit('pick', { [k]: ($event.target as HTMLSelectElement).value })"
       >
@@ -24,6 +25,9 @@ const emit = defineEmits<{ pick: [Selection] }>()
         <option
           v-for="v in ['risk', 'radius'].includes(k)
             ? [...levels.filter((v) => k !== 'risk' || v !== 'unknown'), 'elevated']
+            : k === 'certainty' ? ['Confirmed', 'Potential', 'Unknown']
+            : k === 'family' ? ['Control', 'Write', 'Read', ...(slug === 'key-vault-access' ? ['Discovery', 'Operation'] : [])]
+            : k === 'grant_scope' ? access[slug].reach
             : k === 'can'
               ? access[slug].levels.map((l) => l[0])
               : k === 'kind' && access[slug]
@@ -39,8 +43,15 @@ const emit = defineEmits<{ pick: [Selection] }>()
                 : v
           }}
         </option>
-      </select></template
-    >
+      </select>
+      <select v-if="data.scopes" aria-label="Exact scope" :value="scopeKey || ''"
+        class="max-w-full" @change="emit('pick', { scope_key: ($event.target as HTMLSelectElement).value })">
+        <option value="">All {{ filters.grant_scope }}s</option>
+        <option v-for="(name, key) in data.scopes" :key="key" :value="key" :title="key">
+          {{ name }} · Source {{ key.split(':')[0] }}
+        </option>
+      </select>
+    </template>
   </div>
 </template>
 <style scoped>

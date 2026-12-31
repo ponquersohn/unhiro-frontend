@@ -1,5 +1,11 @@
 // Tiny presentational helpers shared by the inventory detail drawers.
 import { defineComponent, h, type PropType } from 'vue'
+import RiskBadge from '@/components/ui/RiskBadge.vue'
+
+export const RiskCell = defineComponent({
+  props: { params: { type: Object as PropType<{ value?: string | null }>, required: true } },
+  setup: props => () => h(RiskBadge, { level: props.params.value }),
+})
 
 // A label/value row inside a <dl>. Renders nothing when the value is empty.
 export const Field = defineComponent({

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useQuery } from '@tanstack/vue-query'
+import { useQueries, useQuery } from '@tanstack/vue-query'
 import { refDebounced } from '@vueuse/core'
 import AppButton from '@/components/ui/AppButton.vue'
 import DataGrid from '@/components/ui/DataGrid.vue'
@@ -9,6 +9,8 @@ import ReportFilters from '@/components/reports/ReportFilters.vue'
 import Findings from '@/components/reports/Findings.vue'
 import Chart from '@/components/reports/Chart.vue'
 import Flow from '@/components/reports/Flow.vue'
+import CicdAccess from '@/components/reports/CicdAccess.vue'
+import AccessReport from '@/components/reports/AccessReport.vue'
 import AccessPaths from '@/components/reports/AccessPaths.vue'
 import { access, catalog, labels, type Selection, type Report } from '@/components/reports/model'
 import { http } from '@/lib/api'
@@ -16,15 +18,30 @@ import { urlSearch } from '@/lib/grid-url'
 const route = useRoute(),
   router = useRouter()
 const slug = computed(() => String(route.params.slug || ''))
+const platform = (key: string) => access[key] ? 'Azure' : key === 'credential-health' ? 'Entra ID' : ''
+const sections = [
+  { title: 'Unhiro reports', cards: catalog.filter(([key]) => !platform(key)) },
+  { title: 'Platform reports', cards: catalog.filter(([key]) => platform(key)).sort(([a],[b]) => platform(a).localeCompare(platform(b))) },
+]
+const shared = computed(() => ['key-vault-access', 'storage-access'].includes(slug.value))
+const grantsView = computed(() => shared.value && route.query.view === 'grants')
+function switchView(grants: boolean) {
+  if (grants === grantsView.value) return
+  const query = { ...route.query, view: grants ? 'grants' : undefined }
+  void router.replace({ query })
+}
 const item = computed(() => catalog.find((c) => c[0] === slug.value))
 const credential = computed(() => slug.value === 'credential-health')
 const accessReport = computed(() => access[slug.value])
-const previewMetric = [0, 1, 2, 0, 1, 1, 2, 1]
+const previewMetric: Record<string, number> = {
+  'identity-landscape': 0, 'risk-anatomy': 1, 'data-blast-radius': 2, 'credential-health': 0,
+  'executive-overview': 1, 'key-vault-access': 1, 'kubernetes-access': 2, 'storage-access': 1,
+}
 const filterKeys = computed(() =>
   credential.value
     ? ['kind', 'horizon']
     : accessReport.value
-      ? ['kind', 'can', 'level', 'reach', 'via', 'status']
+      ? ['kind', ...(shared.value ? ['family', 'certainty'] : []), 'can', 'level', 'reach', grantsView.value ? 'grant_scope' : 'via', 'status']
       : ['kind', 'risk', 'radius', 'coverage'],
 )
 const defaults = ['kind', 'risk', 'radius']
@@ -37,12 +54,24 @@ const filters = computed(
   () =>
     Object.fromEntries(
       Object.entries(route.query).filter(
-        ([k, v]) => Object.hasOwnProperty.call(labels, k) && typeof v === 'string' && v,
+        ([k, v]) => Object.hasOwnProperty.call(labels, k) && typeof v === 'string' && v
+          && (grantsView.value ? k !== 'via' : k !== 'grant_scope' && !(k === 'kind' && ['group', 'unresolved'].includes(v))),
       ),
     ) as Selection,
 )
+const viewParams = computed<Selection>(() => {
+  const params: Selection = {}
+  if (grantsView.value) {
+    params.view = 'grants'
+    if (filters.value.grant_scope) params.grant_scope = filters.value.grant_scope
+    if (params.grant_scope && typeof route.query.scope_key === 'string') params.scope_key = route.query.scope_key
+  }
+  return params
+})
+const reportParams = computed(() => ({ ...filters.value, ...viewParams.value }))
 function pick(change: Selection) {
-  const query = { ...filters.value, ...change }
+  const query = { ...reportParams.value, ...change }
+  if ('grant_scope' in change) delete query.scope_key
   Object.keys(query).forEach((k) => {
     if (!query[k]) delete query[k]
   })
@@ -57,22 +86,38 @@ function dimension(i: number, k: string) {
   d[i] = k
   router.push({ query: { ...filters.value, dims: d.join(','), q: term.value || undefined } })
 }
-const { data: gallery, isError: galleryError } = useQuery({
-  queryKey: ['reports'],
+const { data: overview, isError: galleryError } = useQuery({
+  queryKey: ['reports', 'gallery'],
   enabled: computed(() => !slug.value),
-  queryFn: async () => (await http.get<Record<string, Report>>('/reports')).data,
+  queryFn: async () => (await http.get<Record<string, Report>>('/reports', { params: { legacy_access: false } })).data,
 })
+// Keep the other previews usable during the first Azure model build.
+const previews = useQueries({
+  queries: computed(() => Object.keys(access).map(key => ({
+    queryKey: ['report', key, {}],
+    enabled: !slug.value,
+    queryFn: async () => (await http.get<Report>('/reports/' + key)).data,
+  }))),
+})
+const gallery = computed<Record<string, Report | undefined>>(() => ({
+  ...overview.value,
+  ...Object.fromEntries(Object.keys(access).map((key, i) => [key, previews.value[i]?.data])),
+}))
+function previewStatus(key: string) {
+  const failed = access[key] ? previews.value[Object.keys(access).indexOf(key)]?.isError : galleryError.value
+  return failed ? 'Unavailable' : gallery.value[key] ? 'No records' : 'Loading…'
+}
 const { data, isError } = useQuery({
-  queryKey: ['report', slug, filters],
+  queryKey: ['report', slug, reportParams],
   enabled: computed(() => !!item.value),
   queryFn: async ({ signal }) =>
-    (await http.get<Report>('/reports/' + slug.value, { params: filters.value, signal })).data,
+    (await http.get<Report>('/reports/' + slug.value, { params: reportParams.value, signal })).data,
 })
 // The row search is kept in the address bar (?q=) with the filters, so the link shares it.
 const search = ref(urlSearch(route.query)),
   term = refDebounced(search, 350),
   page = ref(1)
-watch([slug, filters, term], () => (page.value = 1))
+watch([slug, reportParams, term], () => (page.value = 1))
 watch(term, (q) => {
   if (q !== urlSearch(route.query)) void router.replace({ query: { ...route.query, q: q || undefined } })
 })
@@ -80,12 +125,12 @@ watch(() => route.query.q, () => {
   if (urlSearch(route.query) !== term.value) search.value = urlSearch(route.query)
 })
 const { data: rows, isError: rowError } = useQuery({
-  queryKey: ['reportRows', slug, filters, term, page],
+  queryKey: ['reportRows', slug, reportParams, term, page],
   enabled: computed(() => !!item.value),
   queryFn: async ({ signal }) =>
     (
       await http.get<{ items: Selection[]; more: boolean; total?: number }>('/reports/' + slug.value + '/rows', {
-        params: { ...filters.value, search: term.value, page: page.value },
+        params: { ...reportParams.value, search: term.value, page: page.value },
         signal,
       })
     ).data,
@@ -105,7 +150,7 @@ const columns = computed(() =>
   (credential.value
     ? ['name', 'kind', 'day']
     : accessReport.value
-      ? ['name', 'kind', 'level', 'reach', ...accessReport.value.columns, accessReport.value.total, 'paths', 'status']
+      ? ['name', 'kind', 'level', 'reach', ...accessReport.value.columns, accessReport.value.total, 'paths', shared.value ? 'certainty' : 'status']
       : ['name', 'kind', 'score', 'risk', 'direct', 'inherited', 'radius']
   ).map((field) => ({
     field,
@@ -132,7 +177,7 @@ async function share() {
         router.resolve({
           path: route.path,
           query: {
-            ...filters.value,
+            ...reportParams.value,
             ...(slug.value === 'identity-landscape' ? { dims: dims.value.join(',') } : {}),
             ...(search.value.trim() ? { q: search.value.trim() } : {}),
           },
@@ -150,7 +195,7 @@ async function printReport() {
 }
 // Access reports: a row opens its paths beside the table; exports cover every row.
 const chosen = ref<Selection | null>(null)
-watch([slug, filters], () => (chosen.value = null))
+watch([slug, reportParams], () => (chosen.value = null))
 function openRow(row: Selection) {
   if (accessReport.value) chosen.value = row
   else
@@ -164,7 +209,7 @@ async function exportCsv(what: 'principals' | 'paths') {
   exporting.value = what
   try {
     const response = await http.get<Blob>('/reports/' + slug.value + '/export', {
-      params: { ...filters.value, search: term.value, what },
+      params: { ...reportParams.value, search: term.value, what },
       responseType: 'blob',
     })
     const name = /filename="([^"]+)"/.exec(String(response.headers['content-disposition']))?.[1]
@@ -189,45 +234,78 @@ const support = computed(() =>
     <template v-if="!slug">
       <h1>Security reports</h1>
       <p v-if="galleryError">Report previews unavailable</p>
-      <div class="grid md:grid-cols-2 gap-5">
-        <RouterLink
-          v-for="([key, title, desc], i) in catalog"
-          :key="key"
-          :to="'/reports/' + key"
-          class="panel hover:border-indigo-400 transition-colors"
-          :class="!i ? 'md:col-span-2 md:flex items-center' : ''"
-        >
-          <div class="flex-1">
-            <small>0{{ i + 1 }} / UNHIRO</small>
-            <h2 class="my-2">{{ title }} ↗</h2>
-            <p>{{ desc }}</p>
-            <strong v-if="gallery" class="block mt-4"
-              >{{ Object.values(gallery[key].metrics)[previewMetric[i]].toLocaleString() }}
-              {{ Object.keys(gallery[key].metrics)[previewMetric[i]].toLowerCase() }}</strong
-            >
-          </div>
-          <div class="h-44 flex-1 pointer-events-none">
-            <template v-if="gallery?.[key].groups.length"
-              ><Flow v-if="!i" mini :groups="gallery[key].groups" :dims="defaults" /><Chart
-                v-else
-                mini
-                :mode="key"
-                :data="gallery[key]"
-            /></template>
-            <p v-else>{{ gallery ? 'No records' : galleryError ? 'Unavailable' : 'Loading…' }}</p>
-          </div>
-        </RouterLink>
-      </div>
+      <section v-for="(section, sectionIndex) in sections" :key="section.title" class="space-y-3">
+        <h2 class="pt-2 text-slate-100">{{ section.title }}</h2>
+        <div class="grid md:grid-cols-2 gap-5">
+          <RouterLink v-if="!sectionIndex" to="/reports/cicd-access" class="panel md:col-span-2 hover:border-indigo-400 transition-colors">
+            <div>
+              <small>AZURE DEVOPS</small>
+              <h2 class="my-2">CI/CD Access ↗</h2>
+              <p>Follow pipeline authorizations through resource checks and service connections to Azure privileges.</p>
+            </div>
+          </RouterLink>
+          <RouterLink v-if="!sectionIndex" to="/reports/access"
+            class="panel md:col-span-2 hover:border-indigo-400 transition-colors flex items-center justify-between gap-5">
+            <div>
+              <small>AZURE · AWS</small>
+              <h2 class="my-2">Access ↗</h2>
+              <p>Review access by resource across platforms and inspect the evidence behind each decision.</p>
+            </div>
+            <div class="hidden md:flex flex-wrap gap-2 text-xs">
+              <span v-for="label in ['Control', 'Write', 'Read']" :key="label"
+                class="rounded-full border border-indigo-400/40 bg-indigo-400/10 px-3 py-1 text-indigo-200">{{ label }}</span>
+            </div>
+          </RouterLink>
+          <RouterLink
+            v-for="[key, title, desc] in section.cards"
+            :key="key"
+            :to="'/reports/' + key"
+            class="panel hover:border-indigo-400 transition-colors"
+          >
+            <div class="flex-1">
+              <small>{{ platform(key).toUpperCase() || 'UNHIRO' }}</small>
+              <h2 class="my-2">{{ title }} ↗</h2>
+              <p>{{ desc }}</p>
+              <strong v-if="gallery[key]" class="block mt-4"
+                >{{ Object.values(gallery[key].metrics)[previewMetric[key]].toLocaleString() }}
+                {{ Object.keys(gallery[key].metrics)[previewMetric[key]].toLowerCase() }}</strong
+              >
+            </div>
+            <div class="h-44 flex-1 pointer-events-none">
+              <template v-if="gallery[key]?.groups.length"
+                ><Flow v-if="key === 'identity-landscape'" mini :groups="gallery[key].groups" :dims="defaults" /><Chart
+                  v-else
+                  mini
+                  :mode="key"
+                  :data="gallery[key]"
+              /></template>
+              <p v-else>{{ previewStatus(key) }}</p>
+            </div>
+          </RouterLink>
+        </div>
+      </section>
     </template>
+    <CicdAccess v-else-if="slug === 'cicd-access'" />
+    <AccessReport v-else-if="slug === 'access'" />
     <template v-else>
       <header class="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <small>UNHIRO / REPORTS · {{ data ? new Date(data.generated).toLocaleString() : '' }}</small>
-          <h1>{{ item?.[1] || 'Report not found' }}</h1>
-          <p>{{ item?.[2] }}</p>
+          <small>{{ platform(slug).toUpperCase() || 'UNHIRO' }} / REPORTS{{ data ? ' · ' + new Date(data.generated).toLocaleString() : '' }}</small>
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h1>{{ item?.[1] || 'Report not found' }}</h1>
+            <nav v-if="shared" aria-label="Report view" class="view-switch print:hidden">
+              <button :aria-pressed="!grantsView" @click="switchView(false)">Effective access</button>
+              <button :aria-pressed="grantsView" @click="switchView(true)">Grants</button>
+            </nav>
+            <span v-if="shared" class="hidden print:inline">{{ grantsView ? 'Grants' : 'Effective access' }}</span>
+          </div>
+          <p v-if="grantsView">Review grants to groups, people and applications. Each group counts once, regardless of its size.</p>
+          <p v-else>{{ item?.[2] }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 print:hidden">
           <span v-if="notice" class="mr-2 text-xs text-slate-400" role="status">{{ notice }}</span>
+          <RouterLink v-if="shared" class="toolbar-action" :to="{ path: '/reports/access',
+            query: { resource_type: slug, family: filters.family, certainty: filters.certainty } }">View by resource</RouterLink>
           <AppButton variant="secondary" @click="share">Copy link</AppButton>
           <AppButton variant="secondary" @click="expand(root)">Presentation</AppButton>
           <template v-if="accessReport"
@@ -241,7 +319,7 @@ const support = computed(() =>
           <AppButton :disabled="!data || !rows" @click="printReport">Export PDF</AppButton>
         </div>
       </header>
-      <ReportFilters :slug="slug" :filters="filters" :data="data" :keys="filterKeys" @pick="pick" />
+      <ReportFilters :scope-key="viewParams.scope_key" :slug="slug" :filters="filters" :data="data" :keys="filterKeys" @pick="pick" />
       <p v-if="isError">Report unavailable. Check the graph connection and retry.</p>
       <p v-else-if="!data && item">Calculating report…</p>
       <template v-else-if="data">
@@ -327,9 +405,13 @@ const support = computed(() =>
                   v-if="accessReport && chosen"
                   :slug="slug"
                   class="w-[420px] shrink-0"
+                  :view-params="viewParams"
+                  :family="filters.family"
+                  :certainty="filters.certainty"
                   :principal-key="chosen.key"
                   :name="chosen.name"
-                  :entity-id="chosen.id"
+                  :entity-id="chosen.kind === 'group' ? chosen.object_id : chosen.id"
+                  :group="chosen.kind === 'group'"
                   @close="chosen = null"
                 />
               </div>
@@ -358,6 +440,15 @@ const support = computed(() =>
   </section>
 </template>
 <style scoped>
+.view-switch {
+  @apply w-fit rounded-xl border border-slate-700 p-1;
+}
+.view-switch button {
+  @apply rounded-lg px-3 py-1 text-xs font-medium text-slate-400 hover:text-white;
+}
+.view-switch button[aria-pressed=true] {
+  @apply bg-indigo-500/20 text-indigo-200;
+}
 .reports {
   font-size: 14px;
 }

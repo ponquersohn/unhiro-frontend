@@ -109,7 +109,9 @@ const props = defineProps<{
 const router = useRouter()
 
 const source = useInventorySource()
-const { platforms, nameOf } = useInventoryPlatforms()
+const { forInventory, nameOf } = useInventoryPlatforms()
+const route = useRoute()
+const sources = computed(() => forInventory(route.path))
 
 const refOf = (row: TRow) => props.rowEntity?.(row)
 const hrefFor = (row: TRow) => refOf(row) ? entityHref(refOf(row)!.kind, refOf(row)!.id, refOf(row)!.platform_id) : props.entityKind ? entityHref(props.entityKind, props.rowId(row), row.source_platform_id) : ''
@@ -147,7 +149,8 @@ const tagsColumn: ColDef<TRow> = {
 const filterableColumns = computed<ColDef<TRow>[]>(() => {
   const columns = props.columnDefs.map((column, index) => {
     const original = column.cellRenderer
-    const isNumeric = numericFields.has(String(column.field))
+    const isNumeric = numericFields.has(String(column.field)) || column.filter === 'agNumberColumnFilter'
+    const isBoolean = column.context?.boolean === true
     return {
       ...column,
       ...((props.entityKind || props.rowEntity) && index === 0
@@ -174,14 +177,14 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
         debounceMs: 250,
         filterOptions: isNumeric
           ? ['equals', 'notEqual', 'lessThan', 'lessThanOrEqual', 'greaterThan', 'greaterThanOrEqual', 'blank', 'notBlank']
-          : column.field === 'account_enabled'
+          : column.field === 'account_enabled' || isBoolean
             ? ['equals']
             : ['contains', 'equals', 'startsWith', 'endsWith', 'blank', 'notBlank'],
       },
-      ...(column.field === 'account_enabled' ? { headerTooltip: 'Filter using true (enabled) or false (disabled)' } : {}),
+      ...(column.field === 'account_enabled' ? { headerTooltip: 'Filter using true (enabled) or false (disabled)' } : isBoolean ? { headerTooltip: 'Filter using true or false' } : {}),
     } as ColDef<TRow>
   })
-  if (props.entityKind && props.entityKind !== 'permissions' && platforms.value.length > 1) columns.splice(1, 0, sourceColumn)
+  if (props.entityKind && props.entityKind !== 'permissions' && sources.value.length > 1) columns.splice(1, 0, sourceColumn)
   if (props.tagged || isTagKind(props.entityKind)) {
     // Suggest the tags of this kind of object.
     columns.push({ ...tagsColumn, filterParams: { kind: isTagKind(props.entityKind) ? props.entityKind : 'azure' } })
@@ -191,7 +194,6 @@ const filterableColumns = computed<ColDef<TRow>[]>(() => {
 
 watch(source, () => close())
 // Started from the link (?q=, ?filter=), so a shared table opens as it was.
-const route = useRoute()
 const search = ref(urlSearch(route.query))
 const showColumnFilters = ref(!!urlFilter(route.query))
 const hasColumnFilters = ref(false)

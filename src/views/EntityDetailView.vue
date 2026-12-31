@@ -75,13 +75,13 @@
         </div>
         <div class="sticky top-0 z-10 flex items-center gap-4 border-b border-slate-700/60 bg-[#0f172a]/95 backdrop-blur">
         <nav class="flex gap-1 flex-1 min-w-0 overflow-x-auto" role="tablist" aria-label="Entity sections">
-          <button v-for="item in tabs" :key="item.id" :id="`tab-${item.id}`" role="tab" :tabindex="tab === item.id ? 0 : -1" @keydown="onTabKey($event, item.id)" :aria-selected="tab === item.id" :aria-controls="`panel-${item.id}`" @click="tab = item.id" :class="['px-4 py-3 text-xs font-medium border-b-2 whitespace-nowrap transition-colors', tab === item.id ? 'border-indigo-400 text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-300']">{{ item.label }}<span v-if="item.count != null" class="ml-2 text-xs font-mono opacity-70">{{ item.count.toLocaleString() }}</span></button>
+          <button v-for="item in tabs" :key="item.id" :id="`tab-${item.id}`" role="tab" :tabindex="tab === item.id ? 0 : -1" @keydown="onTabKey($event, item.id)" :aria-selected="tab === item.id" :aria-controls="`panel-${item.id}`" @click="openOverviewTab(item.id)" :class="['px-4 py-3 text-xs font-medium border-b-2 whitespace-nowrap transition-colors', tab === item.id ? 'border-indigo-400 text-indigo-300' : 'border-transparent text-slate-500 hover:text-slate-300']">{{ item.label }}<span v-if="item.count != null" class="ml-2 text-xs font-mono opacity-70">{{ item.count.toLocaleString() }}</span></button>
         </nav>
         <LiveActions v-if="kind === 'users' && entity.platform_id" class="shrink-0" :user="{ objectId: entity.id, platformId: entity.platform_id }" :name="entity.name" />
         </div>
         <div :id="`panel-${tab}`" role="tabpanel" :aria-labelledby="`tab-${tab}`">
-          <AzureView v-if="tab==='azure'" :principal="entityId" :linked="platform" />
-          <UserOverview v-else-if="tab === 'overview' && kind === 'users'" :detail="detail" @tab="tab = $event" @relation="showRelationships" @finding="openFinding" />
+          <ReachPanel v-if="tab === 'outgoing' || tab === 'incoming'" :key="[entityId, platform, tab].join('/')" :entity="entity" :outgoing="tab === 'outgoing'" :initial-provider="reachSource" />
+          <UserOverview v-else-if="tab === 'overview' && kind === 'users'" :detail="detail" @tab="openOverviewTab" @relation="showRelationships" @finding="openFinding" />
           <div v-else-if="tab === 'overview'" class="grid grid-cols-1 xl:grid-cols-3 gap-5 items-start">
             <section class="card p-5 xl:col-span-2">
               <h2 class="section-title"><Fingerprint class="w-4 h-4 text-slate-500" />Identity & configuration</h2>
@@ -143,7 +143,7 @@
 </template>
 
 <script setup lang="ts">
-import AzureView from "./inventory/AzureView.vue"
+import ReachPanel from '@/components/entity/ReachPanel.vue'
 import { computed, ref, watch, onBeforeUnmount, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Box, Users, ShieldCheck, Globe, Fingerprint, Link2, Layers, Network, Copy, Check, RefreshCw, Search, ChevronRight, AlertCircle, AlertTriangle, KeyRound, Cloud, Database } from 'lucide-vue-next'
@@ -223,16 +223,22 @@ const copied = ref(''), locationHref = computed(() => window.location.href)
 let copyTimer: ReturnType<typeof setTimeout> | undefined
 let requestVersion = 0
 const scrollRoot = ref<HTMLElement | null>(null)
-const browseHref = computed(() => kind.value === 'personas' ? '/identities' : kind.value === 'directory' ? `/inventory/directory?section=${properties.value.object_type ?? 'user'}` : ['apps','service-principals','users','groups','permissions','credentials'].includes(kind.value) ? `/inventory/${kind.value}` : '/inventory/apps')
+const browseHref = computed(() => kind.value === 'azure_devops' ? `/inventory/devops?section=${properties.value.object_type}&platform=${entity.value?.platform_id}` : kind.value === 'personas' ? '/identities' : kind.value === 'aws' ? `/inventory/aws?section=${properties.value.object_type ?? 'overview'}` : kind.value === 'directory' ? `/inventory/directory?section=${properties.value.object_type ?? 'user'}` : ['apps','service-principals','users','groups','permissions','credentials'].includes(kind.value) ? `/inventory/${kind.value}` : '/inventory/apps')
 const idLabel = computed(() => (({ apps:'App ID',credentials:'Key ID',permissions:'Permission ID',delegations:'Grant ID',roles:'Assignment',tenants:'Tenant ID',personas:'Identity ID' } as Partial<Record<EntityKind,string>>)[kind.value] || 'Object ID'))
 const hasAccess = computed(() => Boolean(detail.value && (detail.value.access.requested_total || detail.value.access.granted_total || detail.value.access.delegations_total)))
+const reachSource = ref('')
+function openOverviewTab(id: string) {
+  reachSource.value = id === 'azure' ? 'azure' : ''
+  tab.value = id === 'azure' ? 'outgoing' : id
+}
+const outgoingReach = computed(() => detail.value?.reach?.outgoing)
+const incomingReach = computed(() => detail.value?.reach?.incoming)
 const tabs = computed(() => [
   { id:'overview',label:'Overview' },
-  ...(['apps','service-principals','users','groups'].includes(kind.value)?[{id:'azure',label:'Azure access'}]:[]),
+  ...(outgoingReach.value ? [{id:'outgoing',label:'What it can reach'}] : []),
+  ...(incomingReach.value ? [{id:'incoming',label:'Who has access'}] : []),
   { id:'relationships',label:'Relationships',count:detail.value?.relationships.total || 0 },
   ...(hasAccess.value ? [{ id:'access',label:'Access & consent' }] : []),
-  ...(['users','groups','service-principals'].includes(kind.value) ? [{id:'CONTROLS',label:'Controls'}] : []),
-  ...(['apps','azure'].includes(kind.value) ? [{id:'CONTROLLED_BY',label:'Controlled by'}] : []),
   ...(graphSeed.value ? [{id:'graph',label:'Graph'}] : []),
   { id:'findings',label:'Risk findings',count:detail.value?.findings.length ?? 0 },
   ...(kind.value === 'permissions' ? [{ id:'risk',label:'Risk statements' }] : []),
@@ -255,6 +261,12 @@ const stats = computed(() => {
     return [{label:'Credential type',value:entity.value?.labels?.includes('EntraIDCertificate')?'Certificate':'Client secret',icon:KeyRound},{label:'Validity',value:days==null?'Unknown':days<=0?'Expired':'Active',icon:ShieldCheck},{label:'Expiry',value:days==null?'Not collected':days<=0?`${Math.abs(days)}d ago`:`In ${days}d`,icon:RefreshCw},{label:'Connected objects',value:d.relationships.total,icon:Network}]
   }
   if (kind.value === 'permissions') return [{label:'App requests',value:count('REQUESTS_PERMISSION',false).toLocaleString(),icon:Box},{label:'Granted to',value:(count('GRANTED_SCOPE',false)+count('GRANTED_APP_ROLE',false)).toLocaleString(),icon:ShieldCheck},{label:'Consent records',value:d.access.delegations_total.toLocaleString(),icon:Link2},{label:'Connections',value:d.relationships.total.toLocaleString(),icon:Network}]
+  if (kind.value === 'aws') {
+    const p = properties.value, number = (v: unknown) => Number(v ?? 0).toLocaleString()
+    const facts = p.object_type === 'secret' ? [{label:'Can read it',value:number(p.read_secret_identities),icon:Users}]
+      : ['user','role'].includes(p.object_type) ? [{label:'Administrator',value:p.is_admin?'Yes':p.is_admin_potential?'Depends':'No',icon:ShieldCheck},{label:'Secrets it can read',value:number(p.read_secret_count),icon:KeyRound}] : []
+    return [...facts,{label:'Account',value:p.account_id ?? '—',icon:Cloud},{label:'Connected objects',value:d.relationships.total.toLocaleString(),icon:Network},{label:'Findings',value:d.findings.length,icon:ShieldCheck}].slice(0,4)
+  }
   if (kind.value === 'groups') return [{label:'Members',value:count('MEMBER_OF',false).toLocaleString(),icon:Users},{label:'Parent groups',value:count('MEMBER_OF',true),icon:Layers},{label:'Owned identities',value:count('OWNED_BY',false),icon:Box},{label:'Findings',value:d.findings.length,icon:ShieldCheck}]
   return [{label:'Granted permissions',value:d.access.granted_total.toLocaleString(),icon:ShieldCheck},{label:'Consent scopes',value:d.access.delegations_total.toLocaleString(),icon:Link2},{label:'Connected objects',value:d.relationships.total.toLocaleString(),icon:Network},{label:'Findings',value:d.findings.length,icon:KeyRound}]
 })
@@ -268,7 +280,8 @@ const fieldNames: Partial<Record<EntityKind, string[]>> = {
   roles:['role_name','assignment_id','user_id','scope','is_builtin','via_group_id','template_id','collected_at'],
   tenants:['tenant_id','display_name','source_platform_name','last_seen_at'],personas:['id','kind','source_platform_name','last_risk_evaluated_at'],
 }
-const fields = computed(() => (fieldNames[kind.value] || Object.keys(properties.value).slice(0,10)).map(key => ({ key,label:({ application_object_id:'Object ID',app_id:'App ID',api_app_id:'API App ID',user_principal_name:'User principal name',principal_id:'Authorized user',via_group_id:'Assigned through group' } as Record<string,string>)[key] || humanize(key) })))
+const awsFields = ['arn','account_id','region','description','role_kind','path','created_at','last_used','password_last_used','mfa_enabled','last_changed','last_accessed','rotation_enabled','policy_type','status']
+const fields = computed(() => ((kind.value === 'azure_devops' ? Object.keys(properties.value).filter(k => !['uid','source_platform_id','display_name'].includes(k)) : kind.value === 'aws' ? awsFields.filter((key) => properties.value[key] != null) : fieldNames[kind.value]) || Object.keys(properties.value).slice(0,10)).map(key => ({ key,label:({ application_object_id:'Object ID',app_id:'App ID',api_app_id:'API App ID',user_principal_name:'User principal name',principal_id:'Authorized user',via_group_id:'Assigned through group' } as Record<string,string>)[key] || humanize(key) })))
 function propertyReference(key: string): EntityRef | null {
   const value = properties.value[key]
   if (!value) return null
@@ -278,7 +291,7 @@ function propertyReference(key: string): EntityRef | null {
 }
 function date(value: any) { if (!value) return 'Not collected'; const parsed = new Date(value); return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}) }
 async function copy(text: string, key: string) { try { if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text); else { const input=document.createElement('textarea');input.value=text;input.style.position='fixed';input.style.opacity='0';document.body.appendChild(input);input.select();const ok=document.execCommand('copy');input.remove();if (!ok) return } copied.value=key;clearTimeout(copyTimer);copyTimer=setTimeout(()=>copied.value='',1800) } catch { copied.value='' } }
-async function load() { const version=++requestVersion;loading.value=true;error.value=false;notFound.value=false;try { const data=await entityApi.detail(kind.value,entityId.value,platform.value);if(version!==requestVersion)return;detail.value=data;if(data.entity){relationships.value=data.relationships;document.title=`${data.entity.name} — Unhiro`} } catch(e:any) { if(version!==requestVersion)return;error.value=true;notFound.value=e.response?.status===404 } finally {if(version===requestVersion)loading.value=false} }
+async function load() { const version=++requestVersion;loading.value=true;error.value=false;notFound.value=false;try { const data=await entityApi.detail(kind.value,entityId.value,platform.value);if(version!==requestVersion)return;detail.value=data;if(data.entity){if(route.hash==='#incoming' && data.reach?.incoming)tab.value='incoming';relationships.value=data.relationships;document.title=`${data.entity.name} — Unhiro`} } catch(e:any) { if(version!==requestVersion)return;error.value=true;notFound.value=e.response?.status===404 } finally {if(version===requestVersion)loading.value=false} }
 const relationshipTab = computed(() => ['relationships','CONTROLS','CONTROLLED_BY'].includes(tab.value))
 const activeRelation = computed(() => tab.value === 'relationships' ? relationFilter.value : tab.value)
 const relationships = ref<RelationshipPage>({items:[],total:0,offset:0,limit:50})
@@ -369,7 +382,7 @@ const propertiesExport: ExportSource = async () => ({
 })
 const relationshipSearch=ref(''),relationFilter=ref(''),relationshipOffset=ref(0),relationshipsLoading=ref(false),relationshipError=ref(false)
 const uniqueRelations = computed(() => [...new Set(detail.value?.relationship_summary.map(s=>s.relation) || [])])
-const relationLabels: Record<string,[string,string]> = { REALIZES:['App registration','Service principals'],HAS_REGISTRATION:['App registrations','Workload identity'],HAS_IDENTITY:['Accounts','Identity'],OWNED_BY:['Owners','Owned identities'],HAS_CREDENTIAL:['Credentials','Used by'],REQUESTS_PERMISSION:['Requested permissions','Requested by'],GRANTED_APP_ROLE:['Application permissions','Granted to'],GRANTED_SCOPE:['Delegated permissions','Granted to'],HAS_DELEGATED_GRANT:['Delegated consent','Client application'],FOR_USER:['Authorized user','Individual consents'],GRANTS_SCOPE:['Consented scopes','Consent grants'],TO_RESOURCE:['Resource API','API consents'],HAS_DIRECTORY_ROLE:['Directory roles','Assigned user'],MEMBER_OF:['Member of','Members'],CONTAINS:['Contains','Contained in'],HAS_AD_RIGHT:['Rights on objects','Principals with rights'],HAS_INHERITABLE_AD_RIGHT:['Rights on everything below','Principals with rights on what is below'],APPLIES_POLICY_TO:['Applies to','Group policies'],ALLOWED_TO_DELEGATE:['Can impersonate users on','Can be reached by delegation from'],ALLOWED_TO_ACT:['Can impersonate users on','Can be reached by delegation from'],CAN_READ_PASSWORD:['Can read password of','Password readable by'],HAS_SID_HISTORY:['Former identities','Now held by'],TRUSTS:['Trusts','Trusted by'],PUBLISHED_BY:['Published by','Certificate templates'],DEFINED_BY:['Resource API','Exposed permissions'] }
+const relationLabels: Record<string,[string,string]> = { USES_MANAGED_IDENTITY:['Runs as','Used by resources'],REALIZES:['App registration','Service principals'],HAS_REGISTRATION:['App registrations','Workload identity'],HAS_IDENTITY:['Accounts','Identity'],OWNED_BY:['Owners','Owned identities'],HAS_CREDENTIAL:['Credentials','Used by'],REQUESTS_PERMISSION:['Requested permissions','Requested by'],GRANTED_APP_ROLE:['Application permissions','Granted to'],GRANTED_SCOPE:['Delegated permissions','Granted to'],HAS_DELEGATED_GRANT:['Delegated consent','Client application'],FOR_USER:['Authorized user','Individual consents'],GRANTS_SCOPE:['Consented scopes','Consent grants'],TO_RESOURCE:['Resource API','API consents'],HAS_DIRECTORY_ROLE:['Directory roles','Assigned user'],MEMBER_OF:['Member of','Members'],CONTAINS:['Contains','Contained in'],HAS_AD_RIGHT:['Rights on objects','Principals with rights'],HAS_INHERITABLE_AD_RIGHT:['Rights on everything below','Principals with rights on what is below'],APPLIES_POLICY_TO:['Applies to','Group policies'],ALLOWED_TO_DELEGATE:['Can impersonate users on','Can be reached by delegation from'],ALLOWED_TO_ACT:['Can impersonate users on','Can be reached by delegation from'],CAN_READ_PASSWORD:['Can read password of','Password readable by'],HAS_SID_HISTORY:['Former identities','Now held by'],TRUSTS:['Trusts','Trusted by'],PUBLISHED_BY:['Published by','Certificate templates'],DEFINED_BY:['Resource API','Exposed permissions'] }
 function relationshipLabel(relation: string,outgoing:boolean) { return relationLabels[relation]?.[outgoing?0:1] || humanize(relation) }
 function onTabKey(event: KeyboardEvent,id:string){ const index=tabs.value.findIndex(t=>t.id===id); const next=event.key==='ArrowRight'?(index+1)%tabs.value.length:event.key==='ArrowLeft'?(index-1+tabs.value.length)%tabs.value.length:event.key==='Home'?0:event.key==='End'?tabs.value.length-1:-1; if(next<0)return;event.preventDefault();tab.value=tabs.value[next].id;nextTick(()=>document.getElementById(`tab-${tab.value}`)?.focus()) }
 function showRelationships(relation:string){relationFilter.value=relation;tab.value='relationships';relationshipOffset.value=0}
@@ -379,7 +392,7 @@ watch(tab,()=>{relationshipOffset.value=0})
 watch([tab,relationFilter,relationshipOffset],()=>{if(relationshipTab.value)loadRelationships()})
 watch(relationshipSearch,()=>{clearTimeout(searchTimer);searchTimer=setTimeout(()=>{relationshipOffset.value=0;loadRelationships()},250)})
 
-watch([kind,entityId,platform],()=>{relVersion++;findingRequest++;selectedFindingId.value=null;findingGraph.value=null;findingGraphLoading.value=false;detail.value=null;tab.value=route.hash==='#risk'&&kind.value==='permissions'?'risk':'overview';relationshipOffset.value=0;relationFilter.value='';relationshipSearch.value='';scrollRoot.value?.scrollTo(0,0);load()},{immediate:true})
+watch([kind,entityId,platform],()=>{relVersion++;findingRequest++;selectedFindingId.value=null;findingGraph.value=null;findingGraphLoading.value=false;detail.value=null;reachSource.value='';tab.value=route.hash==='#risk'&&kind.value==='permissions'?'risk':'overview';relationshipOffset.value=0;relationFilter.value='';relationshipSearch.value='';scrollRoot.value?.scrollTo(0,0);load()},{immediate:true})
 onBeforeUnmount(()=>{requestVersion++;relVersion++;findingRequest++;clearTimeout(copyTimer);clearTimeout(searchTimer)})
 </script>
 

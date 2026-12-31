@@ -48,12 +48,20 @@ function errorMessage(err: any): string {
 }
 
 export function useGraphExplorer() {
+  const families = ref<string[]>([])
+  const family = ref('')
+  const excludeNative = ref('')
+  const certainty = ref('')
+  const excludeKind = ref('')
+  const warnings = ref<string[]>([])
+  let generation = 0
   const nodes = shallowReactive(new Map<string, GraphNodeData>())
   const edges = shallowReactive(new Map<string, GraphEdgeData>())
   const hidden = reactive(new Set<string>())
   const hiddenKinds = reactive(new Set<string>())
   const expanded = reactive(new Set<string>())
   const expanding = reactive(new Set<string>())
+  const comparisonNodes = new Set<string>()
   const summaries = reactive(new Map<string, SummaryEntry[]>())
   const groups = reactive(new Map<string, GroupState>())
   const steps = ref<Step[]>([])
@@ -67,8 +75,10 @@ export function useGraphExplorer() {
   const structure = ref(0)
 
   function reset() {
+    generation++
+    warnings.value = []
     nodes.clear(); edges.clear(); hidden.clear(); hiddenKinds.clear()
-    expanded.clear(); expanding.clear(); summaries.clear(); groups.clear()
+    expanded.clear(); expanding.clear(); summaries.clear(); groups.clear(); comparisonNodes.clear()
     steps.value = []; seedId.value = null; cardId.value = null
     error.value = null; truncated.value = false
     structure.value++
@@ -87,6 +97,7 @@ export function useGraphExplorer() {
 
   /** Merge server elements. New nodes remember the node they were expanded from. */
   function merge(result: GraphElements, anchor?: string, placed = true) {
+    warnings.value = [...new Set([...warnings.value, ...(result.warnings ?? [])])]
     let added = 0
     // Parents before children.
     const incoming = [...result.nodes].sort((a, b) => Number(!!a.data.parent) - Number(!!b.data.parent))
@@ -112,20 +123,37 @@ export function useGraphExplorer() {
     return added
   }
 
-  async function seed(ref: SeedRef, replay: Step[] = []) {
+  async function seed(ref: SeedRef, replay: Step[] = [], comparisons: string[] = []) {
     reset()
+    const current = generation
     loading.value = true
     try {
       const result = await graphApi.seed(ref)
+      if (current !== generation) return
       merge(result)
+      families.value = result.families ?? []
       seedId.value = result.seed
       cardId.value = result.card
       await expand(result.card ?? result.seed, false)
-      for (const step of replay) await apply(step)
+      for (const id of comparisons) {
+        try {
+          const comparison = await graphApi.seed({ kind: 'personas', id })
+          if (current !== generation) return
+          merge(comparison)
+          for (const { data } of comparison.nodes) comparisonNodes.add(data.id)
+          await expand(comparison.card ?? comparison.seed, false)
+        } catch (err) {
+          error.value = errorMessage(err)
+        }
+      }
+      for (const step of replay) {
+        if (current !== generation) return
+        await apply(step)
+      }
     } catch (err) {
-      error.value = errorMessage(err)
+      if (current === generation) error.value = errorMessage(err)
     } finally {
-      loading.value = false
+      if (current === generation) loading.value = false
     }
   }
 
@@ -135,22 +163,28 @@ export function useGraphExplorer() {
     truncated.value = !!elements.truncated
   }
 
+  const filters = computed(() => ({
+    family: family.value, exclude_kind: excludeKind.value, exclude_native: excludeNative.value, certainty: certainty.value,
+  }))
+
   async function expand(id: string, track = true) {
     if (expanded.has(id) || expanding.has(id)) return
     const node = nodes.get(id)
     if (node?.kind === 'group') return loadGroup(id)
     expanding.add(id)
+    const current = generation
     try {
-      const result = await graphApi.expand(id)
+      const result = await graphApi.expand(id, filters.value)
+      if (current !== generation) return
       merge(result, id)
       summaries.set(id, result.summary)
       expanded.add(id)
       hidden.delete(id)
       if (track) record(['e', id])
     } catch (err) {
-      error.value = errorMessage(err)
+      if (current === generation) error.value = errorMessage(err)
     } finally {
-      expanding.delete(id)
+      if (current === generation) expanding.delete(id)
     }
   }
 
@@ -166,10 +200,12 @@ export function useGraphExplorer() {
       state.loaded = 0
       state.search = term
     }
+    const current = generation
     state.loading = true
     groups.set(gid, state)
     try {
-      const page = await graphApi.group(node.group as GroupInfo, { offset: state.loaded, limit: GROUP_PAGE, search: term })
+      const page = await graphApi.group(node.group as GroupInfo, { ...filters.value, offset: state.loaded, limit: GROUP_PAGE, search: term })
+      if (current !== generation) return
       merge(page, gid)
       state.loaded += page.nodes.length
       state.total = page.total
@@ -177,10 +213,10 @@ export function useGraphExplorer() {
       structure.value++
       if (track) record(term ? ['g', gid, term] : ['g', gid])
     } catch (err) {
-      error.value = errorMessage(err)
+      if (current === generation) error.value = errorMessage(err)
     } finally {
       state.loading = false
-      groups.set(gid, { ...state })
+      if (current === generation) groups.set(gid, { ...state })
     }
   }
 
@@ -200,7 +236,7 @@ export function useGraphExplorer() {
 
   /** Remove everything that was reached by expanding this node. */
   function collapse(id: string, track = true) {
-    const keep = new Set([seedId.value, cardId.value].filter(Boolean) as string[])
+    const keep = new Set([seedId.value, cardId.value, ...comparisonNodes])
     const gone = new Set<string>()
     let frontier = [id]
     while (frontier.length) {
@@ -214,7 +250,7 @@ export function useGraphExplorer() {
     }
     for (const nid of gone) removeNode(nid)
     // Children of a removed group go with it.
-    for (const [nid, data] of nodes) if (data.parent && gone.has(data.parent)) removeNode(nid)
+    for (const [nid, data] of nodes) if (data.parent && gone.has(data.parent) && !keep.has(nid)) removeNode(nid)
     expanded.delete(id); summaries.delete(id)
     if (nodes.get(id)?.group) {
       groups.delete(id)
@@ -328,7 +364,7 @@ export function useGraphExplorer() {
   })
 
   return {
-    nodes, edges, hidden, hiddenKinds, expanded, expanding, summaries, groups, steps,
+    families, family, excludeKind, excludeNative, certainty, filters, warnings, nodes, edges, hidden, hiddenKinds, expanded, expanding, summaries, groups, steps,
     seedId, cardId, lens, loading, error, truncated, structure, elements, kinds, visibleNodes,
     seed, load, expand, loadGroup, collapse, hide, hideKind, showKind, showAll, reset,
   }

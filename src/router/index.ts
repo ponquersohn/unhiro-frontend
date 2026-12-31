@@ -49,8 +49,10 @@ const router = createRouter({
           children: [
             // InventoryLayout opens the first platform type with data.
             { path: '', component: { render: () => null } },
+            { path: 'devops', component: () => import('@/views/inventory/DevOpsView.vue'), meta: { title: 'Azure DevOps' } },
             { path: 'azure', component: () => import('@/views/inventory/AzureView.vue'), meta: { title: 'Microsoft Azure' } },
             { path: 'directory', component: () => import('@/views/inventory/DirectoryView.vue'), meta: { title: 'Active Directory' } },
+            { path: 'aws', component: () => import('@/views/inventory/AwsView.vue'), meta: { title: 'Amazon Web Services' } },
             { path: 'entra', name: 'inventory-entra', component: () => import('@/views/inventory/EntraOverview.vue'), meta: { title: 'Microsoft Entra ID' } },
             { path: 'apps', name: 'inventory-apps', component: () => import('@/views/inventory/AppsView.vue'), meta: { title: 'App Registrations' } },
             { path: 'service-principals', name: 'inventory-service-principals', component: () => import('@/views/inventory/ServicePrincipalsView.vue'), meta: { title: 'Service Principals' } },
@@ -77,6 +79,7 @@ const router = createRouter({
           component: () => import('@/views/settings/SettingsLayout.vue'),
           children: [
             { path: '', redirect: { name: 'settings-platforms' } },
+            { path: 'ai-features', name: 'settings-ai-features', component: () => import('@/views/settings/AIFeaturesView.vue'), meta: { title: 'AI Features' } },
             { path: 'access', component: () => import('@/views/settings/AccessView.vue'), meta: { title: 'Access Control' } },
             {
               path: 'platforms',

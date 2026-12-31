@@ -27,7 +27,7 @@
             <td class="text-xs text-slate-300">{{ credentialNames(p) }}</td>
             <td>
               <div class="flex items-center justify-end gap-1">
-                <button v-if="can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled || busy === p.id || tasksOf(p).every((t) => isActive(t.recent_runs?.[0]))" title="Run now" aria-label="Run now" @click="start(p)"><PlayIcon class="w-4 h-4" /></button>
+                <button v-if="p.platform_type !== 'anthropic' && can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled || busy === p.id || tasksOf(p).every((t) => isActive(t.recent_runs?.[0]))" title="Run now" aria-label="Run now" @click="start(p)"><PlayIcon class="w-4 h-4" /></button>
                 <button v-if="microsoft(p) && can('tasks.execute')" type="button" class="icon-action" :disabled="!p.enabled" title="Test connection or use a temporary token" aria-label="Test connection or use a temporary token" @click="testing = p"><PlugIcon class="w-4 h-4" /></button>
                 <button v-if="can('platforms.manage')" type="button" class="icon-action" title="Edit platform" aria-label="Edit platform" @click="edit(p)"><PencilIcon class="w-4 h-4" /></button>
               </div>
@@ -86,8 +86,12 @@ const runs = (p: Platform) => tasksOf(p).flatMap((t) => t.recent_runs ?? []).sor
 const latest = (p: Platform) => runs(p)[0]
 const runLink = (id: number) => ({ name: 'settings-tasks', query: { run: id } })
 const schedules = (p: Platform) => [...new Set(tasksOf(p).filter((t) => t.enabled).map((t) => describeSchedule(t.schedule)))].join(', ') || '—'
-const credentialNames = (p: Platform) =>
-  [...new Set(tasksOf(p).map((t) => t.credential_id).filter(Boolean))].map((id) => credentials.value?.items.find((c) => c.id === id)?.name ?? `#${id}`).join(', ') || 'None'
+function credentialNames(p: Platform) {
+  const ids = p.platform_type === 'anthropic'
+    ? [Number(p.config.credential_id)]
+    : [...new Set(tasksOf(p).map((t) => t.credential_id).filter(Boolean))]
+  return ids.map(id => credentials.value?.items.find(c => c.id === id)?.name ?? `#${id}`).join(', ') || 'None'
+}
 
 const dialog = ref(false), editing = ref<Platform | null>(null), testing = ref<Platform | null>(null)
 function edit(p: Platform | null) {

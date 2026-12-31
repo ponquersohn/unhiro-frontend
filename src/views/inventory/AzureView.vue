@@ -1,15 +1,9 @@
 <template>
   <div class="azure h-full flex flex-col min-h-0 overflow-auto gap-3 text-sm text-slate-300">
-    <label v-if="principal && platforms.length > 1" class="flex items-center gap-2 text-xs text-slate-400">
-      Source
-      <select v-model="localSource" aria-label="Source platform" class="bg-surface-50 border border-slate-700/60 rounded-lg text-xs text-slate-200 px-2 py-1.5">
-        <option v-for="p in platforms" :key="p.id" :value="p.id">{{ p.display_name || p.name }}</option>
-      </select>
-    </label>
     <p v-if="!isLoading && !current" class="text-sm text-slate-400">
       No Azure source available. <RouterLink class="text-brand-400" to="/settings/platforms">Manage platforms</RouterLink>
     </p>
-    <div v-if="!principal && current && section === 'coverage'" class="text-xs text-slate-400 flex flex-wrap gap-3">
+    <div v-if="current && section === 'coverage'" class="text-xs text-slate-400 flex flex-wrap gap-3">
       <span>{{ resourceCoverage.length }} of {{ savedCount }} subscriptions with resource inventory</span>
       <span
         >{{ resourceCoverage.reduce((count, row) => count + row.item_count, 0).toLocaleString() }} collected
@@ -22,7 +16,7 @@
     <p v-if="loading && section !== 'overview'" class="text-xs text-indigo-300" role="status">Loading {{ section }}…</p>
     <p v-if="message" role="status" class="text-amber-300">{{ message }}</p>
 
-    <template v-if="current && !principal">
+    <template v-if="current">
       <AzureOverview
         v-if="section === 'overview'"
         :key="source"
@@ -104,38 +98,15 @@
                 </div>
                 <pre v-else-if="active !== 'Access'">{{ JSON.stringify(panel, null, 2) }}</pre>
 
-                <template v-if="active === 'Access'">
-                  <AccessEntries :entries="access" />
-                </template>
-                <button
-                  v-if="active === 'Access' && accessMore"
-                  @click="nextAccess"
-                >
-                  Load more access
-                </button>
+                <button v-if="active === 'Role assignments' && accessMore" :disabled="loadingAccess"
+                  class="toolbar-action" @click="loadAccess">Load more assignments</button>
+                <ReachPanel v-if="active === 'Access'" :key="detail.resource.uid"
+                  :entity="{ kind:'azure', id:detail.resource.uid, platform_id:source, name:detail.resource.name }" :outgoing="false" />
               </div>
             </template>
           </InventoryTable>
         </div>
       </template>
-    </template>
-    <template v-if="principal">
-      <AccessEntries :entries="access" />
-      <footer v-if="page > 1 || more" class="flex gap-3 items-center">
-        <button
-          :disabled="page === 1"
-          @click="changePage(-1)"
-        >
-          Previous
-        </button>
-        Page {{ page }}
-        <button
-          :disabled="!more"
-          @click="changePage(1)"
-        >
-          Next
-        </button>
-      </footer>
     </template>
   </div>
 </template>
@@ -143,15 +114,9 @@
 import { computed, watch, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAzureSection, useAzureSource } from '@/lib/inventory-source'
-const props = defineProps<{ principal?: string; linked?: number }>()
 const route = useRoute()
 const router = useRouter()
-const { azurePlatforms, current: inventorySource, isLoading } = useAzureSource()
-const platforms = computed(() => azurePlatforms.value.filter(p => !props.linked || p.config?.linked_platform_id === props.linked))
-const localSource = ref<number>()
-const current = computed(() => props.principal
-  ? platforms.value.find(p => p.id === localSource.value) ?? platforms.value[0]
-  : inventorySource.value)
+const { current, isLoading } = useAzureSource()
 const source = computed(() => current.value?.id ?? 0)
 import EntityLink from '@/components/entity/EntityLink.vue'
 import AppDialog from '@/components/ui/AppDialog.vue'
@@ -160,7 +125,7 @@ import { azureRequest } from '@/lib/azure-api'
 import type { ColDef } from 'ag-grid-community'
 import InventoryTable from './InventoryTable.vue'
 import { withoutGridState } from '@/lib/grid-url'
-import AccessEntries from './AccessEntries.vue'
+import ReachPanel from '@/components/entity/ReachPanel.vue'
 import AzureOverview from './AzureOverview.vue'
 const api = (path: string) => azureRequest(source.value, path)
 const message = ref(''),
@@ -182,9 +147,10 @@ const running = computed(() => coverage.value.find((row) => row.state === 'Runni
 const gaps = computed(
   () => coverage.value.filter((row) => ['Expired', 'Unavailable', 'Partial'].includes(row.state)).length,
 )
-const access = ref<any[]>([]),
-  page = ref(1),
-  more = ref(false)
+const access = ref<any[]>([])
+const accessMore = ref(false)
+const loadingAccess = ref(false)
+let accessPage = 1
 const section = useAzureSection()
 const active = ref('')
 const tabs = [
@@ -296,12 +262,13 @@ function refresh() {
 }
 function resetPage(parent = '') {
   inspection++
-  page.value = 1
   active.value = ''
   detail.value = null
   gridKey.value++
   requestVersion++
   access.value = []
+  accessPage = 1
+  accessMore.value = false
   const fromUrl = (name: string) => (typeof route.query[name] === 'string' ? (route.query[name] as string) : '')
   filters.value = {
     subscription: fromUrl('subscription'),
@@ -320,14 +287,6 @@ function resetPage(parent = '') {
 function children(n: any) {
   router.push({ query: { ...withoutGridState(route.query), section: section.value === 'subscriptions' ? 'resource-groups' : 'resources', parent: n.arm_id } })
 }
-function changePage(delta: number) {
-  page.value += delta
-  void load()
-}
-function nextAccess() {
-  accessPage.value++
-  void loadAccess()
-}
 async function inspect(n: any) {
   detail.value = null
   const version = ++inspection
@@ -337,31 +296,33 @@ async function inspect(n: any) {
     detail.value = data
     active.value = 'Overview'
     access.value = []
-    accessPage.value = 1
+    accessPage = 1
     accessMore.value = false
     return data
   } catch (e) {
     message.value = String(e)
   }
 }
-const accessPage = ref(1),
-  accessMore = ref(false)
 async function openTab(tab: string) {
   active.value = tab
-  if ((tab === 'Access' || tab === 'Role assignments') && !access.value.length) {
-    try {
-      await loadAccess()
-    } catch (e) {
-      message.value = String(e)
-    }
+  if (tab === 'Role assignments' && !access.value.length) {
+    await loadAccess()
   }
 }
 async function loadAccess() {
   const uid = detail.value.resource.uid
-  const result = await api('resources/' + uid + '/access?page=' + accessPage.value)
-  if (uid !== detail.value?.resource.uid) return
-  access.value.push(...result.items)
-  accessMore.value = result.more
+  loadingAccess.value = true
+  try {
+    const result = await api('resources/' + uid + '/access?page=' + accessPage)
+    if (uid !== detail.value?.resource.uid) return
+    access.value.push(...result.items)
+    accessPage++
+    accessMore.value = result.more
+  } catch (e) {
+    message.value = String(e)
+  } finally {
+    loadingAccess.value = false
+  }
 }
 let inspection = 0,
   requestVersion = 0
@@ -370,18 +331,10 @@ async function load() {
   message.value = ''
   try {
     loading.value = true
-    if (!props.principal && (!coverage.value.length || ['coverage', 'overview'].includes(section.value))) {
+    if (!coverage.value.length || ['coverage', 'overview'].includes(section.value)) {
       const currentCoverage = await api('coverage')
       if (version !== requestVersion) return
       coverage.value = currentCoverage
-    }
-    more.value = false
-    if (props.principal) {
-      const result = await api('principals/' + encodeURIComponent(props.principal) + '/access?page=' + page.value)
-      if (version !== requestVersion) return
-      access.value = result.items
-      more.value = result.more
-      if (!result.items.length) message.value = 'No matching access evidence.'
     }
   } catch (e) {
     if (version === requestVersion) message.value = String(e)
@@ -392,7 +345,6 @@ async function load() {
 watch([source, section, () => route.query.parent, () => route.query.type, () => route.query.location], ([id, , parent], previous) => {
   if (id !== previous?.[0]) {
     coverage.value = []
-    if (props.principal) localSource.value = id
   }
   if (id && id === previous?.[0] && section.value === previous?.[1] && (parent || '') === applied.value.parent && previous?.[3] === route.query.type && previous?.[4] === route.query.location) return
   showFilters.value = false

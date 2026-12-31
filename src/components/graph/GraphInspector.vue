@@ -103,7 +103,7 @@
     <template v-else-if="edge">
       <header class="p-4 border-b border-slate-700/50 space-y-2">
         <div class="flex items-center gap-2 text-slate-500">
-          <span>{{ edge.derived ? 'Derived control' : 'Relationship' }} · <span class="font-mono">{{ edge.relation }}</span></span>
+          <span>{{ edge.family || 'Relationship' }} · <span class="font-mono">{{ edge.relationship_kind || edge.relation }}</span></span>
           <button class="ml-auto text-slate-500 hover:text-slate-200" title="Close" @click="$emit('close')"><X class="w-3.5 h-3.5" /></button>
         </div>
         <p class="text-sm text-slate-200 leading-relaxed">
@@ -116,6 +116,15 @@
           <span v-if="edge.dormant" class="rounded px-1.5 py-0.5 bg-amber-500/20 text-amber-300">Requested, not granted</span>
         </div>
       </header>
+      <p v-if="edge.native_kind" class="p-4 font-mono break-words">{{ edge.native_kind }}</p>
+      <section v-for="(proof, i) in edge.evidence" :key="i" class="p-4 space-y-1 break-words">
+        <p class="text-slate-200">{{ proof.certainty }} · {{ proof.native_kind }}</p>
+        <p>{{ proof.detail }}</p><p>{{ proof.scope }}</p>
+        <p v-if="proof.role">{{ proof.role }}</p>
+        <p v-if="proof.via?.length">{{ proof.via.join(' → ') }}</p>
+        <p v-if="proof.grant">{{ proof.grant }}</p>
+        <p v-for="(reason, j) in proof.decision?.reasons" :key="j">{{ reason.effect }} · {{ reason.policy_name || reason.layer }} {{ reason.sid }}</p>
+      </section>
       <section v-if="edgeProps.length" class="p-4">
         <dl class="space-y-1.5">
           <div v-for="[key, value] in edgeProps" :key="key">

@@ -23,7 +23,7 @@
       </label>
     </div>
 
-    <nav aria-label="Inventory platform" class="flex gap-1 self-start rounded-lg bg-surface-50 p-1 text-sm">
+    <nav aria-label="Inventory platform" class="flex flex-wrap gap-1 self-start rounded-lg bg-surface-50 p-1 text-sm">
       <RouterLink
         v-for="group in shownGroups"
         :key="group.to"
@@ -46,15 +46,15 @@
       </div>
     </div>
     <template v-else>
-    <div class="flex gap-1 border-b border-slate-700/60 shrink-0 overflow-x-auto">
+    <div class="flex shrink-0 overflow-x-auto overflow-y-hidden border-b border-slate-700/60" :class="visibleTabs.length > 9 ? '[&>a]:!px-3' : 'gap-1'">
       <RouterLink
         v-for="tab in visibleTabs"
         :key="tab.label"
         :to="{
           path: tab.to,
-          query: { platform: source ? String(source) : undefined, section: tab.section },
+          query: { platform: source ? String(source) : undefined, section: tab.section, scope: aws ? route.query.scope : undefined },
         }"
-        class="tab-link -mb-px whitespace-nowrap"
+        class="tab-link whitespace-nowrap"
         :class="
           (tab.section ? activeSection === tab.section : isActive(tab.to))
             ? 'border-brand-500 text-brand-400'
@@ -75,18 +75,21 @@
 <script setup lang="ts">
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { computed, watchEffect } from 'vue'
-import type { Platform } from '@/lib/api'
 import { can } from '@/composables/useAccess'
-import { azureSections, directorySections, useAzureSection, useAzureSource, useDirectorySection, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
+import { devOpsSections, useDevOpsSection, azureSections, directorySections, useAzureSection, useAzureSource, useDirectorySection, useAwsSections, useInventoryPlatforms, useInventorySource } from '@/lib/inventory-source'
 
 const route = useRoute()
 const router = useRouter()
-const { platforms, directoryPlatforms, isLoading } = useInventoryPlatforms()
-const { azurePlatforms, current } = useAzureSource()
+const { forInventory: connected, isLoading } = useInventoryPlatforms()
+const { current } = useAzureSource()
+const devOps = computed(() => isActive('/inventory/devops'))
+const devOpsSection = useDevOpsSection()
 const azure = computed(() => isActive('/inventory/azure'))
 const directory = computed(() => isActive('/inventory/directory'))
-const currentGroup = computed(() => azure.value ? '/inventory/azure' : directory.value ? '/inventory/directory' : '/inventory/entra')
-const sources = computed(() => azure.value ? azurePlatforms.value : directory.value ? directoryPlatforms.value : platforms.value)
+const aws = computed(() => isActive('/inventory/aws'))
+const { sections: awsSections, section: awsSection } = useAwsSections()
+const currentGroup = computed(() => devOps.value ? '/inventory/devops' : azure.value ? '/inventory/azure' : aws.value ? '/inventory/aws' : directory.value ? '/inventory/directory' : '/inventory/entra')
+const sources = computed(() => connected(currentGroup.value))
 const selected = useInventorySource()
 const source = computed({
   get: () => azure.value ? current.value?.id : selected.value,
@@ -94,18 +97,18 @@ const source = computed({
 })
 const section = useAzureSection()
 const directorySection = useDirectorySection()
-const activeSection = computed(() => directory.value ? directorySection.value : section.value)
+const activeSection = computed(() => devOps.value ? devOpsSection.value : aws.value ? awsSection.value : directory.value ? directorySection.value : section.value)
 
 const groups = [
+  { to: '/inventory/devops', label: 'Azure DevOps' },
   { to: '/inventory/azure', label: 'Microsoft Azure' },
   { to: '/inventory/entra', label: 'Microsoft Entra ID' },
   { to: '/inventory/directory', label: 'Windows Active Directory' },
+  { to: '/inventory/aws', label: 'Amazon Web Services' },
 ]
 
 // Only platform types that are connected get a tab; the page for one that is not,
 // or that has not finished a collection yet, explains that instead of empty tables.
-const connected = (to: string): Platform[] =>
-  to === '/inventory/azure' ? azurePlatforms.value : to === '/inventory/directory' ? directoryPlatforms.value : platforms.value
 const collected = (to: string) => connected(to).some((p) => p.last_success_at)
 const shownGroups = computed(() => (isLoading.value ? groups : groups.filter((g) => connected(g.to).length)))
 const settingsLink = computed(() => (can('platforms.manage') ? { to: '/settings/platforms', action: 'Connect a platform' } : { to: '', action: '' }))
@@ -113,7 +116,7 @@ const emptyState = computed(() => {
   if (isLoading.value || route.path === '/inventory') {
     if (isLoading.value || shownGroups.value.length) return null
     return { title: 'No platforms connected yet', ...settingsLink.value,
-      text: can('platforms.manage') ? 'Connect Microsoft Azure, Entra ID or Active Directory under Settings → Platforms; its objects appear here after the first collection.' : 'Ask an administrator to connect a platform. Its objects appear here after the first collection.' }
+      text: can('platforms.manage') ? 'Connect Azure DevOps, Microsoft Azure, Entra ID, Active Directory or AWS under Settings → Platforms; its objects appear here after the first collection.' : 'Ask an administrator to connect a platform. Its objects appear here after the first collection.' }
   }
   const group = groups.find((g) => g.to === currentGroup.value)!
   const list = connected(group.to)
@@ -146,8 +149,11 @@ const tabs = [
   { to: '/inventory/credentials', label: 'Credentials' },
 ]
 
-const visibleTabs = computed(() => azure.value
+const visibleTabs = computed(() => devOps.value
+  ? Object.entries(devOpsSections).map(([section, label]) => ({ to: '/inventory/devops', section, label }))
+  : azure.value
   ? Object.entries(azureSections).map(([section, label]) => ({ to: '/inventory/azure', section, label }))
+  : aws.value ? Object.entries(awsSections.value).map(([section, label]) => ({ to: '/inventory/aws', section, label }))
   : directory.value ? Object.entries(directorySections).map(([section, label]) => ({ to: '/inventory/directory', section, label }))
   : tabs.map(tab => ({ ...tab, section: undefined })))
 
@@ -160,12 +166,14 @@ const descriptions: Record<string, string> = {
   '/inventory/permissions': 'Application roles and delegated scopes',
   '/inventory/credentials': 'Secrets and certificates collected from applications',
 }
-const pageTitle = computed(() => azure.value
+const pageTitle = computed(() => devOps.value ? devOpsSection.value === 'overview' ? 'Azure DevOps overview' : devOpsSections[devOpsSection.value] : azure.value
   ? section.value === 'overview' ? 'Azure overview' : azureSections[section.value as keyof typeof azureSections] ?? 'Azure resources'
+  : aws.value ? awsSection.value === 'overview' ? 'AWS overview' : awsSections.value[awsSection.value]
   : directory.value ? directorySection.value === 'overview' ? 'Active Directory overview' : directorySections[directorySection.value]
   : tabs.find(tab => isActive(tab.to))?.label === 'Overview' ? 'Entra ID overview' : tabs.find(tab => isActive(tab.to))?.label ?? 'Entra ID inventory')
-const pageDescription = computed(() => azure.value
+const pageDescription = computed(() => devOps.value ? 'Azure DevOps projects, identities and pipeline resources' : azure.value
   ? 'Microsoft Azure resources and access in the selected source'
+  : aws.value ? 'AWS accounts, who has access in them, and why'
   : directory.value ? 'Windows Active Directory objects and who controls them'
   : descriptions[route.path] ?? 'Microsoft Entra ID inventory')
 
